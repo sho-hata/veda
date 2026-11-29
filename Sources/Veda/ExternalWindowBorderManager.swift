@@ -98,7 +98,8 @@ final class ExternalWindowBorderManager {
             let cornerRadius = resolvedCornerRadius(for: target.appKitFrame, screen: targetScreen)
 
             let frameChanged = !framesApproximatelyEqual(entry.currentTargetFrame, target.appKitFrame)
-            let styleChanged = abs(entry.currentCornerRadius - cornerRadius) > 0.1
+            let styleChanged =
+                abs(entry.currentCornerRadius - cornerRadius) > 0.1
                 || entry.currentIsFrontmost != target.isFrontmost
                 || abs(entry.currentGlowIntensity - glowIntensity) > 0.01
                 || abs(entry.currentScale - scale) > 0.01
@@ -296,20 +297,25 @@ final class ExternalWindowBorderManager {
         )
 
         // 太くて淡く滲むトランザム赤オーラ（くっきりした線ではなく、ふわっと太く包み込む質感）
-        let normalized = (glowIntensity - 0.2) / 1.3 // 0.0 ... 1.0
-        let glowStrokeAlpha: CGFloat = isFrontmost
+        let normalized = (glowIntensity - 0.2) / 1.3  // 0.0 ... 1.0
+        let glowStrokeAlpha: CGFloat =
+            isFrontmost
             ? CGFloat(0.20 + normalized * 0.14)
             : CGFloat(0.11 + normalized * 0.09)
-        let softBandAlpha: CGFloat = isFrontmost
+        let softBandAlpha: CGFloat =
+            isFrontmost
             ? CGFloat(0.18 + normalized * 0.13)
             : CGFloat(0.10 + normalized * 0.08)
-        let rimStrokeAlpha: CGFloat = isFrontmost
+        let rimStrokeAlpha: CGFloat =
+            isFrontmost
             ? CGFloat(0.26 + normalized * 0.16)
             : CGFloat(0.14 + normalized * 0.10)
-        let outerShadowRadius: CGFloat = isFrontmost
+        let outerShadowRadius: CGFloat =
+            isFrontmost
             ? CGFloat(16.0 + normalized * 10.0)
             : CGFloat(11.0 + normalized * 7.0)
-        let outerShadowOpacity: Float = isFrontmost
+        let outerShadowOpacity: Float =
+            isFrontmost
             ? Float(min(0.88, 0.62 + normalized * 0.24))
             : Float(min(0.58, 0.36 + normalized * 0.20))
 
@@ -324,18 +330,20 @@ final class ExternalWindowBorderManager {
         entry.glowLayer.contentsScale = scale
         entry.glowLayer.path = outerPath
         entry.glowLayer.lineWidth = isFrontmost ? 9.5 : 6.5
-        entry.glowLayer.strokeColor = NSColor(
-            calibratedRed: 1.0,
-            green: 0.14,
-            blue: 0.34,
-            alpha: glowStrokeAlpha
-        ).cgColor
-        entry.glowLayer.shadowColor = NSColor(
-            calibratedRed: 1.0,
-            green: 0.08,
-            blue: 0.28,
-            alpha: 1.0
-        ).cgColor
+        entry.glowLayer.strokeColor =
+            NSColor(
+                calibratedRed: 1.0,
+                green: 0.14,
+                blue: 0.34,
+                alpha: glowStrokeAlpha
+            ).cgColor
+        entry.glowLayer.shadowColor =
+            NSColor(
+                calibratedRed: 1.0,
+                green: 0.08,
+                blue: 0.28,
+                alpha: 1.0
+            ).cgColor
         entry.glowLayer.shadowRadius = outerShadowRadius
         entry.glowLayer.shadowOpacity = outerShadowOpacity
 
@@ -344,18 +352,20 @@ final class ExternalWindowBorderManager {
         entry.softBandLayer.contentsScale = scale
         entry.softBandLayer.path = softBandPath
         entry.softBandLayer.lineWidth = isFrontmost ? 6.0 : 4.2
-        entry.softBandLayer.strokeColor = NSColor(
-            calibratedRed: 1.0,
-            green: 0.24,
-            blue: 0.44,
-            alpha: softBandAlpha
-        ).cgColor
-        entry.softBandLayer.shadowColor = NSColor(
-            calibratedRed: 1.0,
-            green: 0.16,
-            blue: 0.36,
-            alpha: 1.0
-        ).cgColor
+        entry.softBandLayer.strokeColor =
+            NSColor(
+                calibratedRed: 1.0,
+                green: 0.24,
+                blue: 0.44,
+                alpha: softBandAlpha
+            ).cgColor
+        entry.softBandLayer.shadowColor =
+            NSColor(
+                calibratedRed: 1.0,
+                green: 0.16,
+                blue: 0.36,
+                alpha: 1.0
+            ).cgColor
         entry.softBandLayer.shadowRadius = isFrontmost ? 7.5 : 5.0
         entry.softBandLayer.shadowOpacity = isFrontmost ? 0.48 : 0.28
 
@@ -364,12 +374,13 @@ final class ExternalWindowBorderManager {
         entry.rimLayer.contentsScale = scale
         entry.rimLayer.path = rimPath
         entry.rimLayer.lineWidth = isFrontmost ? 1.4 : 1.0
-        entry.rimLayer.strokeColor = NSColor(
-            calibratedRed: 1.0,
-            green: 0.44,
-            blue: 0.60,
-            alpha: rimStrokeAlpha
-        ).cgColor
+        entry.rimLayer.strokeColor =
+            NSColor(
+                calibratedRed: 1.0,
+                green: 0.44,
+                blue: 0.60,
+                alpha: rimStrokeAlpha
+            ).cgColor
 
         CATransaction.commit()
 
@@ -381,7 +392,8 @@ final class ExternalWindowBorderManager {
 
     private func resolvedCornerRadius(for frame: CGRect, screen: NSScreen?) -> CGFloat {
         if let screen {
-            let fillsScreen = abs(frame.width - screen.frame.width) <= 2.0
+            let fillsScreen =
+                abs(frame.width - screen.frame.width) <= 2.0
                 && abs(frame.height - screen.frame.height) <= 2.0
             if fillsScreen {
                 return 0.0

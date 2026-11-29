@@ -163,7 +163,8 @@ private final class GNParticleRingCanvasView: NSView {
         let colorSpace = CGColorSpaceCreateDeviceRGB()
 
         func rgba(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat, _ a: CGFloat) -> CGColor {
-            CGColor(colorSpace: colorSpace, components: [r, g, b, max(0, min(1, a))])!
+            CGColor(colorSpace: colorSpace, components: [r, g, b, max(0, min(1, a))])
+                ?? CGColor(gray: 0, alpha: 0)
         }
 
         // 1. 発生直後の GN ドライブ点灯フラッシュ（中心の柔らかな緑白光）
@@ -174,15 +175,16 @@ private final class GNParticleRingCanvasView: NSView {
             let flashRadius: CGFloat = 18 + 74 * eased
 
             if flashAlpha > 0.005,
-               let flashGrad = CGGradient(
-                colorsSpace: colorSpace,
-                colors: [
-                    rgba(0.90, 1.00, 0.94, flashAlpha),
-                    rgba(0.22, 1.00, 0.56, flashAlpha * 0.65),
-                    rgba(0.08, 0.92, 0.44, 0.0)
-                ] as CFArray,
-                locations: [0.0, 0.42, 1.0]
-               ) {
+                let flashGrad = CGGradient(
+                    colorsSpace: colorSpace,
+                    colors: [
+                        rgba(0.90, 1.00, 0.94, flashAlpha),
+                        rgba(0.22, 1.00, 0.56, flashAlpha * 0.65),
+                        rgba(0.08, 0.92, 0.44, 0.0),
+                    ] as CFArray,
+                    locations: [0.0, 0.42, 1.0]
+                )
+            {
                 ctx.drawRadialGradient(
                     flashGrad,
                     startCenter: center,
@@ -231,7 +233,7 @@ private final class GNParticleRingCanvasView: NSView {
                 auraColor: (0.12, 0.96, 0.62),
                 bodyColor: (0.34, 1.00, 0.72),
                 coreColor: (0.90, 1.00, 0.96)
-            )
+            ),
         ]
 
         var ringStates: [Int: (radius: CGFloat, alpha: CGFloat, progress: CGFloat)] = [:]
@@ -366,7 +368,7 @@ private final class GNParticleRingCanvasView: NSView {
         var seed: UInt64 = 0x00_6E_70_61_72_74_69_63
 
         func nextUnit() -> CGFloat {
-            seed = seed &* 6364136223846793005 &+ 1442695040888963407
+            seed = seed &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
             let v = Double((seed >> 33) & 0x7FFF_FFFF) / Double(0x7FFF_FFFF)
             return CGFloat(v)
         }

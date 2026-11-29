@@ -200,9 +200,10 @@ final class TransAmSettings {
     /// ユーザーが押し忘れないよう直接アクセス許可ダイアログを自動で 1 回だけ発火する。
     func triggerAutoDirectCaptureAuthIfNeeded() {
         guard hasScreenCapturePermission,
-              !isDirectCaptureAuthorized,
-              !isRequestingScreenCapture,
-              !hasAutoAttemptedDirectAuthInSession else {
+            !isDirectCaptureAuthorized,
+            !isRequestingScreenCapture,
+            !hasAutoAttemptedDirectAuthInSession
+        else {
             return
         }
         hasAutoAttemptedDirectAuthInSession = true

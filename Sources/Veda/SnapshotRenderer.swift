@@ -8,7 +8,7 @@ final class TransAmImageProcessor: @unchecked Sendable {
     init() {
         self.ciContext = CIContext(options: [
             .useSoftwareRenderer: false,
-            .cacheIntermediates: false
+            .cacheIntermediates: false,
         ])
     }
 
@@ -121,18 +121,21 @@ final class SnapshotRenderer {
         let bounds = contentView.bounds
         guard bounds.width > 1, bounds.height > 1 else { return nil }
 
-        let sizeChanged = cachedSnapshot.map {
-            abs($0.contentSize.width - bounds.width) > 0.5
-                || abs($0.contentSize.height - bounds.height) > 0.5
-        } ?? true
-        let scaleChanged = cachedSnapshot.map {
-            abs($0.backingScaleFactor - scale) > 0.01
-        } ?? true
+        let sizeChanged =
+            cachedSnapshot.map {
+                abs($0.contentSize.width - bounds.width) > 0.5
+                    || abs($0.contentSize.height - bounds.height) > 0.5
+            } ?? true
+        let scaleChanged =
+            cachedSnapshot.map {
+                abs($0.backingScaleFactor - scale) > 0.01
+            } ?? true
         let glowChanged = abs(cachedGlowIntensity - glowIntensity) > 0.02
         let expired = (now - lastCaptureTimestamp) >= cacheTTL
 
         if !isDirty && !sizeChanged && !scaleChanged && !glowChanged && !expired,
-           let cached = cachedSnapshot {
+            let cached = cachedSnapshot
+        {
             return cached
         }
 
@@ -217,7 +220,7 @@ final class SnapshotRenderer {
             (width / 4, height / 4),
             ((width * 3) / 4, height / 4),
             (width / 4, (height * 3) / 4),
-            ((width * 3) / 4, (height * 3) / 4)
+            ((width * 3) / 4, (height * 3) / 4),
         ]
 
         for (x, y) in sampleCoords {
@@ -239,15 +242,17 @@ final class SnapshotRenderer {
         guard let layer = view.layer else { return nil }
         let colorSpace = CGColorSpaceCreateDeviceRGB()
         let bitmapInfo = CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue
-        guard let context = CGContext(
-            data: nil,
-            width: width,
-            height: height,
-            bitsPerComponent: 8,
-            bytesPerRow: 0,
-            space: colorSpace,
-            bitmapInfo: bitmapInfo
-        ) else {
+        guard
+            let context = CGContext(
+                data: nil,
+                width: width,
+                height: height,
+                bitsPerComponent: 8,
+                bytesPerRow: 0,
+                space: colorSpace,
+                bitmapInfo: bitmapInfo
+            )
+        else {
             return nil
         }
 

@@ -1,0 +1,19 @@
+# git commit 時に format / lint / test を実行する。
+# 有効化: lefthook install（core.hooksPath のフックから lefthook を呼んでいる環境では不要）
+pre-commit:
+  parallel: true
+  jobs:
+    - name: swift-format
+      glob: "*.swift"
+      run: swift format lint --strict --parallel {staged_files}
+      fail_text: "整形が必要です: make format を実行してください"
+
+    - name: swiftlint
+      glob: "*.swift"
+      run: ./scripts/swiftlint.sh lint --strict --quiet {staged_files}
+
+    - name: test
+      glob:
+        - "*.swift"
+        - "Package.resolved"
+      run: ./scripts/test.sh --quiet

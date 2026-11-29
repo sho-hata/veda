@@ -60,7 +60,13 @@ final class VedaAppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidati
             presentOnboardingWindow()
         }
 
-        print("Veda launched: window=\(window.frame) scale=\(window.backingScaleFactor) screenCapture=\(settings.hasScreenCapturePermission) install=\(AppInstallHelper.currentInstallState())")
+        print(
+            "Veda launched:",
+            "window=\(window.frame)",
+            "scale=\(window.backingScaleFactor)",
+            "screenCapture=\(settings.hasScreenCapturePermission)",
+            "install=\(AppInstallHelper.currentInstallState())"
+        )
         fflush(stdout)
     }
 
