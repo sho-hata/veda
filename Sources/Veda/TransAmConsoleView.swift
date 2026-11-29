@@ -90,7 +90,7 @@ struct TransAmConsoleView: View {
         let magentaBloomOpacity: Double
         /// 同時展開時のわずかな放射スケール（0.94 -> 1.00）
         let magentaRadialScale: CGFloat
-        /// 左右の三角ウィングが中心付近から横へ「シュッ」と一息に広がる展開進捗（0.0 -> 1.0）
+        /// 左右の2連台形ウィングが中央から左右の端へ水平スライドする進捗（0.0 -> 1.0）
         let wingSweep: Double
         /// 展開中のスイープ発光ブースト
         let wingSweepGlow: Double
@@ -151,9 +151,8 @@ struct TransAmConsoleView: View {
             let magentaBloomOpacity = easeOutQuart(clamp((t - 0.04) / 0.28))
             let magentaRadialScale = 0.93 + 0.07 * CGFloat(easeOutQuart(clamp((t - 0.04) / 0.26)))
 
-            // 0.18 - 0.44s: 左右の2連台形ウィングが中央から外側へスライドしつつ上下に広がる（0.26s）
-            let rawSweep = clamp((t - 0.18) / 0.26)
-            let wingSweep = easeOutQuart(rawSweep)
+            // 0.14 - 0.36s: 完成形状のまま左右の2連台形ウィングが中央寄りから外側へ平行スライド（ズレる動き・変形なし）
+            let wingSweep = easeOutCubic(clamp((t - 0.14) / 0.22))
             let wingSweepGlow = 0.0
 
             // 右端3連角形: 0.0(アクア) → 0.5(濃パープル @ 0.20s) → 1.0(マゼンタ紫 @ 0.58s)
@@ -393,7 +392,7 @@ struct TransAmConsoleView: View {
                         center: center,
                         innerRx: sInnerRx,
                         innerRy: sInnerRy,
-                        wingProtrude: min(1.0, state.wingSweep * 2.5)
+                        wingProtrude: 1.0
                     )
                     ctx.fill(
                         corePoly,
@@ -427,7 +426,7 @@ struct TransAmConsoleView: View {
                         )
                     }
 
-                    // 左右マゼンタ2連台形ウィング（中央コアの外側から左右へスライドしつつ上下に広がる）
+                    // 左右マゼンタ2連台形ウィング（クリップや変形なし・完成形状のまま中央寄りから左右へ平行にズレるスライド）
                     drawSideWingFlares(
                         ctx: ctx,
                         size: size,
@@ -436,12 +435,6 @@ struct TransAmConsoleView: View {
                         innerRy: sInnerRy,
                         outerRx: sOuterRx,
                         outerRy: sOuterRy,
-                        coreClipPoly: centerCorePolygon(
-                            center: center,
-                            innerRx: sInnerRx * 0.99,
-                            innerRy: sInnerRy * 0.99,
-                            wingProtrude: 1.0
-                        ),
                         ringCore: ringCoreColor,
                         ringHot: ringHotColor,
                         ringHighlight: ringHighlightColor,
@@ -1272,7 +1265,7 @@ struct TransAmConsoleView: View {
         }
     }
 
-    /// 左右の上下 2 連台形コンポーネント（中心コア際から外側へスライドしつつ上下に開く展開演出）
+    /// 左右の上下 2 連台形コンポーネント（変形・クリップ一切なし・完成形状のまま中央寄りから左右外側へ平行にズレて定着）
     private func drawSideWingFlares(
         ctx: GraphicsContext,
         size: CGSize,
@@ -1281,7 +1274,6 @@ struct TransAmConsoleView: View {
         innerRy: CGFloat,
         outerRx: CGFloat,
         outerRy: CGFloat,
-        coreClipPoly: Path,
         ringCore: Color,
         ringHot: Color,
         ringHighlight: Color,
@@ -1291,11 +1283,11 @@ struct TransAmConsoleView: View {
         breath: Double,
         uiScale: CGFloat
     ) {
-        guard sweep > 0.005 else { return }
+        guard alpha > 0.005 else { return }
 
         let w = size.width
-        let p = CGFloat(sweep)
-        let finalAlpha = alpha * min(1.0, sweep * 3.0) * (isActive ? (0.94 + 0.06 * breath) : 1.0)
+        let slideP = CGFloat(sweep)
+        let finalAlpha = alpha * (isActive ? (0.94 + 0.06 * breath) : 1.0)
 
         // 中央のシャープな水平分割線で上下 2 つの台形に分離
         let splitHalfGap = max(1.0, 1.35 * uiScale)
@@ -1310,32 +1302,28 @@ struct TransAmConsoleView: View {
         let innerDiagY = sinDiag * innerRy * Self.sideWingInnerDiagScale
 
         // リング外周の肩（ピーク点）までは上5・下2セグメントと平行な放射角度で進み、
-        // そこから画面両端へ向かって中央水平線側へキュッと狭まる（テーパーする）形状
+        // そこから画面両端へ向かって中央水平線側へキュッと狭まる（テーパーする）完成形状
         let peakX = cosDiag * outerRx * 0.98
         let peakY = sinDiag * outerRy * 0.94
 
-        let fullSpanX = max(w * 0.55, outerRx * 1.68)
+        // 内側へズレた初期位置でも外端がバイザー枠外に十分届くよう余裕を持たせる
+        let fullSpanX = max(w * 0.72, outerRx * 2.10)
         let fullTipY = outerRy * 0.24
 
-        // 内→外への水平スライド（dx が内側シフトから 0 へ戻る）＋ 上下への広がり（openScaleY: 0.56 -> 1.00）
-        let slideDistance = outerRx * 0.92
-        let slideInward = (1.0 - p) * slideDistance
-        let openScaleY: CGFloat = 0.56 + 0.44 * p
-        let curInnerDiagY = innerDiagY * openScaleY
-        let curPeakY = peakY * openScaleY
-        let curTipY = fullTipY * openScaleY
+        // クリップ・変形なしの純粋な平行移動（初期位置は中央寄り、そのままの形で左右外側へズレて所定位置へ）
+        let slideDistance = outerRx * 0.22
+        let slideInward = (1.0 - slideP) * slideDistance
 
         func makeTrapezoid(isRight: Bool, isUpper: Bool) -> Path {
             let dir: CGFloat = isRight ? 1.0 : -1.0
             let ySign: CGFloat = isUpper ? -1.0 : 1.0
-            // 最初は中心寄り（-dir * slideInward）に控えており、外側（dir方向）へスライドアウト
             let dx = -dir * slideInward
 
             return quadPath([
                 CGPoint(x: center.x + dir * innerMidX + dx, y: center.y + ySign * splitHalfGap),
-                CGPoint(x: center.x + dir * innerDiagX + dx, y: center.y + ySign * curInnerDiagY),
-                CGPoint(x: center.x + dir * peakX + dx, y: center.y + ySign * curPeakY),
-                CGPoint(x: center.x + dir * fullSpanX + dx, y: center.y + ySign * curTipY),
+                CGPoint(x: center.x + dir * innerDiagX + dx, y: center.y + ySign * innerDiagY),
+                CGPoint(x: center.x + dir * peakX + dx, y: center.y + ySign * peakY),
+                CGPoint(x: center.x + dir * fullSpanX + dx, y: center.y + ySign * fullTipY),
                 CGPoint(x: center.x + dir * fullSpanX + dx, y: center.y + ySign * splitHalfGap),
             ])
         }
@@ -1347,11 +1335,11 @@ struct TransAmConsoleView: View {
             let bevelFrac: CGFloat = 0.13
             let bMidX = innerMidX + (outerRx - innerMidX) * bevelFrac
             let bDiagX = innerDiagX + (cosDiag * outerRx - innerDiagX) * bevelFrac
-            let bDiagY = (innerDiagY + (sinDiag * outerRy - innerDiagY) * bevelFrac) * openScaleY
+            let bDiagY = innerDiagY + (sinDiag * outerRy - innerDiagY) * bevelFrac
 
             return quadPath([
                 CGPoint(x: center.x + dir * innerMidX + dx, y: center.y + ySign * splitHalfGap),
-                CGPoint(x: center.x + dir * innerDiagX + dx, y: center.y + ySign * curInnerDiagY),
+                CGPoint(x: center.x + dir * innerDiagX + dx, y: center.y + ySign * innerDiagY),
                 CGPoint(x: center.x + dir * bDiagX + dx, y: center.y + ySign * bDiagY),
                 CGPoint(x: center.x + dir * bMidX + dx, y: center.y + ySign * splitHalfGap),
             ])
@@ -1382,56 +1370,42 @@ struct TransAmConsoleView: View {
             endPoint: CGPoint(x: center.x + fullSpanX - slideInward, y: center.y)
         )
 
-        func drawWings(into targetCtx: GraphicsContext) {
-            // 1. 柔らかなネオングロー
-            targetCtx.drawLayer { layerCtx in
-                layerCtx.addFilter(.blur(radius: 10.5 * uiScale))
-                for trap in allTrapezoids {
-                    layerCtx.fill(trap, with: .color(ringCore.opacity(0.58 * finalAlpha)))
-                }
-            }
-
-            // 2. 左右それぞれ上下 2 連の台形本体塗り（スライド移動に追従する半透明マゼンタピンク）
-            targetCtx.fill(leftUpper, with: leftGrad)
-            targetCtx.fill(leftLower, with: leftGrad)
-            targetCtx.fill(rightUpper, with: rightGrad)
-            targetCtx.fill(rightLower, with: rightGrad)
-
-            // 3. 中央オーバル際の内縁ベベル（上 5・下 2 セグメントとの一体感）
-            for (isRight, isUpper) in [(false, true), (false, false), (true, true), (true, false)] {
-                targetCtx.fill(
-                    makeInnerBevel(isRight: isRight, isUpper: isUpper),
-                    with: .color(ringHighlight.opacity(0.19 * finalAlpha))
-                )
-            }
-
-            // 4. 展開中の疾走ハイライト
-            if sweepGlow > 0.01 {
-                for trap in allTrapezoids {
-                    targetCtx.fill(trap, with: .color(ringHighlight.opacity(sweepGlow * finalAlpha)))
-                }
-            }
-
-            // 5. 各台形のシャープな暗紫アウトライン（上下台形間の水平分割線を繊細かつ明瞭に保つ）
+        // 1. 柔らかなネオングロー
+        ctx.drawLayer { layerCtx in
+            layerCtx.addFilter(.blur(radius: 10.5 * uiScale))
             for trap in allTrapezoids {
-                targetCtx.stroke(
-                    trap,
-                    with: .color(Color(red: 0.22, green: 0.02, blue: 0.30).opacity(0.58 * finalAlpha)),
-                    lineWidth: 0.95 * uiScale
-                )
+                layerCtx.fill(trap, with: .color(ringCore.opacity(0.58 * finalAlpha)))
             }
         }
 
-        // スライド中は中央コアの内側（TRANS-AM 領域）にはみ出さないよう外側のみにクリップ
-        if p < 0.995 {
-            var outerClip = Path(CGRect(origin: .zero, size: size))
-            outerClip.addPath(coreClipPoly)
-            ctx.drawLayer { clippedCtx in
-                clippedCtx.clip(to: outerClip, style: FillStyle(eoFill: true))
-                drawWings(into: clippedCtx)
+        // 2. 左右それぞれ上下 2 連の台形本体塗り
+        ctx.fill(leftUpper, with: leftGrad)
+        ctx.fill(leftLower, with: leftGrad)
+        ctx.fill(rightUpper, with: rightGrad)
+        ctx.fill(rightLower, with: rightGrad)
+
+        // 3. 中央オーバル際の内縁ベベル（上 5・下 2 セグメントとの一体感）
+        for (isRight, isUpper) in [(false, true), (false, false), (true, true), (true, false)] {
+            ctx.fill(
+                makeInnerBevel(isRight: isRight, isUpper: isUpper),
+                with: .color(ringHighlight.opacity(0.19 * finalAlpha))
+            )
+        }
+
+        // 4. 展開中の疾走ハイライト
+        if sweepGlow > 0.01 {
+            for trap in allTrapezoids {
+                ctx.fill(trap, with: .color(ringHighlight.opacity(sweepGlow * finalAlpha)))
             }
-        } else {
-            drawWings(into: ctx)
+        }
+
+        // 5. 各台形のシャープな暗紫アウトライン
+        for trap in allTrapezoids {
+            ctx.stroke(
+                trap,
+                with: .color(Color(red: 0.22, green: 0.02, blue: 0.30).opacity(0.58 * finalAlpha)),
+                lineWidth: 0.95 * uiScale
+            )
         }
     }
 
