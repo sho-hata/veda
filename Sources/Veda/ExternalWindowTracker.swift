@@ -27,6 +27,7 @@ final class ExternalWindowTracker {
     private let snapshotRenderer: SnapshotRenderer
     private let borderManager: ExternalWindowBorderManager
     private let missionControlMonitor: MissionControlMonitor
+    private let windowInspector = SkyLightWindowInspector()
     private weak var overlayManager: OverlayManager?
     private var missionControlObserverToken: UUID?
 
@@ -659,7 +660,17 @@ final class ExternalWindowTracker {
             results.append(ExternalWindowInfo(windowID: windowNumber, ownerPID: ownerPID, appKitFrame: appKitFrame))
         }
 
-        return results
+        return filterStandardTopLevelWindows(results)
+    }
+
+    private func filterStandardTopLevelWindows(_ candidates: [ExternalWindowInfo]) -> [ExternalWindowInfo] {
+        guard !candidates.isEmpty,
+            let metadataByID = windowInspector.inspect(windowIDs: candidates.map(\.windowID))
+        else {
+            return candidates
+        }
+        // 検索窓ポップアップ（Chrome Omnibox 等）・子ウィンドウ・ポップオーバー・シート・一時ウィンドウを除外
+        return candidates.filter { metadataByID[$0.windowID]?.isStandardTopLevelWindow == true }
     }
 
     private func screenContaining(rect: CGRect) -> NSScreen? {
