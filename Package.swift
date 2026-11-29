@@ -13,6 +13,11 @@ let package = Package(
         .executableTarget(
             name: "Veda",
             path: "Sources/Veda"
-        )
+        ),
+        .testTarget(
+            name: "VedaTests",
+            dependencies: ["Veda"],
+            path: "Tests/VedaTests"
+        ),
     ]
 )

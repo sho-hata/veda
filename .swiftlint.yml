@@ -1,0 +1,54 @@
+included:
+  - Sources
+  - Tests
+  - scripts
+  - Package.swift
+excluded:
+  - .build
+  - .tools
+  - dist
+
+# 整形は swift-format が担当するので、競合するスタイル系ルールは切る
+disabled_rules:
+  - trailing_comma
+  - opening_brace
+  - line_length
+
+opt_in_rules:
+  - empty_count
+  - first_where
+  - contains_over_first_not_nil
+  - sorted_first_last
+  - redundant_nil_coalescing
+  - toggle_bool
+  - unused_optional_binding
+  - closure_spacing
+  - force_unwrapping
+
+# 描画・座標計算のコードが多く、x / y / dx / r / g / b のような短い名前が自然なため長さ制限を外す
+identifier_name:
+  min_length: 1
+  max_length: 60
+
+# (r, g, b) や (x, y, w, h) のような座標・色のタプルは許容する
+large_tuple:
+  warning: 4
+  error: 5
+
+# サイズ・複雑度は既存コードの最大値の少し上を上限にして、これ以上の肥大化だけを止める。
+# 分割が進んだら値を下げる。
+file_length:
+  warning: 2300
+  error: 2300
+type_body_length:
+  warning: 1600
+  error: 1600
+function_body_length:
+  warning: 380
+  error: 380
+cyclomatic_complexity:
+  warning: 45
+  error: 45
+function_parameter_count:
+  warning: 16
+  error: 16

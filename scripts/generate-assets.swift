@@ -55,15 +55,17 @@ func run() throws {
 func renderPNG(width: Int, height: Int, draw: (CGContext, CGSize) -> Void) throws -> Data {
     let colorSpace = CGColorSpace(name: CGColorSpace.sRGB) ?? CGColorSpaceCreateDeviceRGB()
     let bitmapInfo = CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
-    guard let ctx = CGContext(
-        data: nil,
-        width: width,
-        height: height,
-        bitsPerComponent: 8,
-        bytesPerRow: 0,
-        space: colorSpace,
-        bitmapInfo: bitmapInfo
-    ) else {
+    guard
+        let ctx = CGContext(
+            data: nil,
+            width: width,
+            height: height,
+            bitsPerComponent: 8,
+            bytesPerRow: 0,
+            space: colorSpace,
+            bitmapInfo: bitmapInfo
+        )
+    else {
         throw AssetGeneratorError.graphicsContextFailed
     }
 
@@ -104,7 +106,7 @@ func generateAppIconICNS(to outputURL: URL) throws {
         ("ic08", 256),
         ("ic14", 512),
         ("ic09", 512),
-        ("ic10", 1024)
+        ("ic10", 1024),
     ]
 
     var renderedCache: [Int: Data] = [:]
@@ -178,7 +180,7 @@ func drawVedaAppIcon(in ctx: CGContext, size: CGSize) {
             rgba(0.08, 0.34, 0.78, 1.0),
             rgba(0.03, 0.14, 0.38, 1.0),
             rgba(0.010, 0.032, 0.115, 1.0),
-            rgba(0.006, 0.014, 0.052, 1.0)
+            rgba(0.006, 0.014, 0.052, 1.0),
         ] as CFArray,
         locations: [0.0, 0.42, 0.78, 1.0]
     ) {
@@ -199,7 +201,7 @@ func drawVedaAppIcon(in ctx: CGContext, size: CGSize) {
             rgba(0.24, 0.72, 1.0, 0.92),
             rgba(0.10, 0.46, 1.0, 0.62),
             rgba(0.03, 0.18, 0.68, 0.18),
-            rgba(0.0, 0.0, 0.0, 0.0)
+            rgba(0.0, 0.0, 0.0, 0.0),
         ] as CFArray,
         locations: [0.0, 0.46, 0.76, 1.0]
     ) {
@@ -221,13 +223,13 @@ func drawVedaAppIcon(in ctx: CGContext, size: CGSize) {
         CGPoint(x: frameRect.minX + frameCornerRadius * 0.36, y: frameRect.maxY - frameCornerRadius * 0.36),
         CGPoint(x: frameRect.maxX - frameCornerRadius * 0.36, y: frameRect.maxY - frameCornerRadius * 0.36),
         CGPoint(x: frameRect.maxX - frameCornerRadius * 0.36, y: frameRect.minY + frameCornerRadius * 0.36),
-        CGPoint(x: frameRect.minX + frameCornerRadius * 0.36, y: frameRect.minY + frameCornerRadius * 0.36)
+        CGPoint(x: frameRect.minX + frameCornerRadius * 0.36, y: frameRect.minY + frameCornerRadius * 0.36),
     ]
     let cardCorners: [CGPoint] = [
         CGPoint(x: cardRect.minX, y: cardRect.maxY),
         CGPoint(x: cardRect.maxX, y: cardRect.maxY),
         CGPoint(x: cardRect.maxX, y: cardRect.minY),
-        CGPoint(x: cardRect.minX, y: cardRect.minY)
+        CGPoint(x: cardRect.minX, y: cardRect.minY),
     ]
 
     for idx in 0..<4 {
@@ -343,7 +345,7 @@ func drawVedaAppIcon(in ctx: CGContext, size: CGSize) {
             rgba(0.19, 0.25, 0.44, 1.0),
             rgba(0.11, 0.16, 0.33, 1.0),
             rgba(0.055, 0.085, 0.20, 1.0),
-            rgba(0.032, 0.055, 0.145, 1.0)
+            rgba(0.032, 0.055, 0.145, 1.0),
         ] as CFArray,
         locations: [0.0, 0.44, 0.80, 1.0]
     ) {
@@ -372,7 +374,7 @@ func drawVedaAppIcon(in ctx: CGContext, size: CGSize) {
             SurfacePort(angleDeg: -26, distRatio: 0.78, radiusRatio: 0.13, foreshorten: 0.76),
             SurfacePort(angleDeg: -116, distRatio: 0.77, radiusRatio: 0.11, foreshorten: 0.82),
             SurfacePort(angleDeg: 152, distRatio: 0.83, radiusRatio: 0.16, foreshorten: 0.50),
-            SurfacePort(angleDeg: -158, distRatio: 0.86, radiusRatio: 0.125, foreshorten: 0.46)
+            SurfacePort(angleDeg: -158, distRatio: 0.86, radiusRatio: 0.125, foreshorten: 0.46),
         ]
 
         for port in ports {
@@ -400,7 +402,7 @@ func drawVedaAppIcon(in ctx: CGContext, size: CGSize) {
                 colors: [
                     rgba(0.025, 0.045, 0.12, 0.96),
                     rgba(0.08, 0.16, 0.34, 0.88),
-                    rgba(0.20, 0.48, 0.88, 0.52)
+                    rgba(0.20, 0.48, 0.88, 0.52),
                 ] as CFArray,
                 locations: [0.0, 0.68, 1.0]
             ) {
@@ -419,7 +421,7 @@ func drawVedaAppIcon(in ctx: CGContext, size: CGSize) {
             (47, 0.69, 0.034),
             (37, 0.67, 0.030),
             (29, 0.61, 0.026),
-            (41, 0.76, 0.024)
+            (41, 0.76, 0.024),
         ]
         for (deg, distR, dotR) in sensorDots {
             let rad = deg * .pi / 180.0
@@ -442,7 +444,7 @@ func drawVedaAppIcon(in ctx: CGContext, size: CGSize) {
             rgba(0.0, 0.0, 0.0, 0.0),
             rgba(0.08, 0.38, 0.92, 0.14),
             rgba(0.20, 0.68, 1.0, 0.58),
-            rgba(0.58, 0.88, 1.0, 0.84)
+            rgba(0.58, 0.88, 1.0, 0.84),
         ] as CFArray,
         locations: [0.0, 0.74, 0.93, 1.0]
     ) {
@@ -456,7 +458,7 @@ func drawVedaAppIcon(in ctx: CGContext, size: CGSize) {
         )
     }
 
-    ctx.restoreGState() // 球体クリッピング解除
+    ctx.restoreGState()  // 球体クリッピング解除
 
     // 球体外周のシャープなブルーリム
     ctx.saveGState()
@@ -494,7 +496,7 @@ func drawVedaAppIcon(in ctx: CGContext, size: CGSize) {
         colors: [
             rgba(0.28, 0.31, 0.39, 1.0),
             rgba(0.22, 0.26, 0.35, 1.0),
-            rgba(0.13, 0.17, 0.28, 1.0)
+            rgba(0.13, 0.17, 0.28, 1.0),
         ] as CFArray,
         locations: [0.0, 0.68, 1.0]
     ) {
@@ -544,7 +546,7 @@ func drawVedaAppIcon(in ctx: CGContext, size: CGSize) {
         colorsSpace: colorSpace,
         colors: [
             rgba(0.72, 0.90, 1.0, 0.11),
-            rgba(0.72, 0.90, 1.0, 0.0)
+            rgba(0.72, 0.90, 1.0, 0.0),
         ] as CFArray,
         locations: [0.0, 1.0]
     ) {
@@ -602,7 +604,7 @@ func drawDMGBackground(in ctx: CGContext, scale: CGFloat) {
         colors: [
             CGColor(colorSpace: colorSpace, components: [0.016, 0.072, 0.046, 1.0])!,
             CGColor(colorSpace: colorSpace, components: [0.010, 0.036, 0.025, 1.0])!,
-            CGColor(colorSpace: colorSpace, components: [0.005, 0.016, 0.012, 1.0])!
+            CGColor(colorSpace: colorSpace, components: [0.005, 0.016, 0.012, 1.0])!,
         ] as CFArray,
         locations: [0.0, 0.55, 1.0]
     ) {
@@ -621,7 +623,7 @@ func drawDMGBackground(in ctx: CGContext, scale: CGFloat) {
         colors: [
             CGColor(colorSpace: colorSpace, components: [0.14, 0.96, 0.48, 0.22])!,
             CGColor(colorSpace: colorSpace, components: [0.12, 0.88, 0.72, 0.06])!,
-            CGColor(colorSpace: colorSpace, components: [0.0, 0.0, 0.0, 0.0])!
+            CGColor(colorSpace: colorSpace, components: [0.0, 0.0, 0.0, 0.0])!,
         ] as CFArray,
         locations: [0.0, 0.55, 1.0]
     ) {
@@ -658,12 +660,12 @@ func drawDMGBackground(in ctx: CGContext, scale: CGFloat) {
     let iconCenterY: CGFloat = 164
     let slotXs: [CGFloat] = [175, 485]
     let slotWidth: CGFloat = 138
-    let slotTopY: CGFloat = iconCenterY - 60    // 104
-    let slotHeight: CGFloat = 118               // bottom = 222（アイコンのエイリアスバッジ下端 217 に対して 5pt 余白）
+    let slotTopY: CGFloat = iconCenterY - 60  // 104
+    let slotHeight: CGFloat = 118  // bottom = 222（アイコンのエイリアスバッジ下端 217 に対して 5pt 余白）
 
     let pillWidth: CGFloat = 128
     let pillTopY: CGFloat = iconCenterY + 64.5  // 228.5（枠下端 222 から 6.5pt の間隔）
-    let pillHeight: CGFloat = 21                // bottom = 249.5（Finder ラベル 234..244.5 を中央収容）
+    let pillHeight: CGFloat = 21  // bottom = 249.5（Finder ラベル 234..244.5 を中央収容）
 
     for (index, centerX) in slotXs.enumerated() {
         let isDestination = (index == 1)
@@ -678,7 +680,8 @@ func drawDMGBackground(in ctx: CGContext, scale: CGFloat) {
         let slotPath = CGPath(roundedRect: slotRect, cornerWidth: 22, cornerHeight: 22, transform: nil)
         ctx.saveGState()
         ctx.addPath(slotPath)
-        ctx.setFillColor(CGColor(colorSpace: colorSpace, components: [0.30, 1.0, 0.62, isDestination ? 0.055 : 0.045])!)
+        ctx.setFillColor(
+            CGColor(colorSpace: colorSpace, components: [0.30, 1.0, 0.62, isDestination ? 0.055 : 0.045])!)
         ctx.fillPath()
 
         ctx.addPath(slotPath)
@@ -705,7 +708,8 @@ func drawDMGBackground(in ctx: CGContext, scale: CGFloat) {
 
         // ピルのソフト発光シャドウ（GN 粒子グリーン）
         ctx.saveGState()
-        let glowColor = isDestination
+        let glowColor =
+            isDestination
             ? CGColor(colorSpace: colorSpace, components: [0.18, 0.96, 0.74, 0.34])!
             : CGColor(colorSpace: colorSpace, components: [0.18, 0.98, 0.50, 0.34])!
         ctx.setShadow(offset: .zero, blur: 8, color: glowColor)
@@ -722,7 +726,7 @@ func drawDMGBackground(in ctx: CGContext, scale: CGFloat) {
             colorsSpace: colorSpace,
             colors: [
                 CGColor(colorSpace: colorSpace, components: [0.96, 1.00, 0.98, 0.96])!,
-                CGColor(colorSpace: colorSpace, components: [0.85, 0.96, 0.91, 0.93])!
+                CGColor(colorSpace: colorSpace, components: [0.85, 0.96, 0.91, 0.93])!,
             ] as CFArray,
             locations: [0.0, 1.0]
         ) {
@@ -739,7 +743,8 @@ func drawDMGBackground(in ctx: CGContext, scale: CGFloat) {
         ctx.saveGState()
         ctx.addPath(pillPath)
         ctx.setLineWidth(1.1)
-        let borderColor = isDestination
+        let borderColor =
+            isDestination
             ? CGColor(colorSpace: colorSpace, components: [0.22, 0.94, 0.74, 0.80])!
             : CGColor(colorSpace: colorSpace, components: [0.20, 0.96, 0.52, 0.80])!
         ctx.setStrokeColor(borderColor)

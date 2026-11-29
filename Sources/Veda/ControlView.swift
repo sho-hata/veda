@@ -46,8 +46,11 @@ struct ControlView: View {
                         Spacer()
                         Button(action: onOpenSetup) {
                             HStack(spacing: 5) {
-                                Image(systemName: AppInstallHelper.currentInstallState().requiresInstallAttention ? "arrow.down.app" : "lock.shield")
-                                    .font(.system(size: 10, weight: .semibold))
+                                Image(
+                                    systemName: AppInstallHelper.currentInstallState().requiresInstallAttention
+                                        ? "arrow.down.app" : "lock.shield"
+                                )
+                                .font(.system(size: 10, weight: .semibold))
                                 Text(
                                     AppInstallHelper.currentInstallState().requiresInstallAttention
                                         ? "インストール"
@@ -86,12 +89,12 @@ struct ControlView: View {
                     ? [
                         Color(red: 0.05, green: 0.01, blue: 0.09),
                         Color(red: 0.03, green: 0.01, blue: 0.06),
-                        Color(red: 0.01, green: 0.005, blue: 0.03)
+                        Color(red: 0.01, green: 0.005, blue: 0.03),
                     ]
                     : [
                         Color(red: 0.015, green: 0.055, blue: 0.020),
                         Color(red: 0.010, green: 0.032, blue: 0.012),
-                        Color(red: 0.005, green: 0.018, blue: 0.008)
+                        Color(red: 0.005, green: 0.018, blue: 0.008),
                     ],
                 startPoint: .top,
                 endPoint: .bottom

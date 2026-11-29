@@ -63,7 +63,7 @@ final class ExternalWindowTracker {
         "Notification Center",
         "Spotlight",
         "SystemUIServer",
-        "Wallpaper"
+        "Wallpaper",
     ]
 
     init(
@@ -128,8 +128,11 @@ final class ExternalWindowTracker {
     }
 
     func stop() {
+        // stop/detach は deinit を待たずに監視を外す明示的なライフサイクル操作
+        // swiftlint:disable notification_center_detachment
         NSWorkspace.shared.notificationCenter.removeObserver(self)
         NotificationCenter.default.removeObserver(self)
+        // swiftlint:enable notification_center_detachment
         if let token = missionControlObserverToken {
             missionControlMonitor.removeObserver(token)
             missionControlObserverToken = nil
@@ -280,7 +283,8 @@ final class ExternalWindowTracker {
             borderSuppressUntil = max(borderSuppressUntil, now + 0.22)
         }
 
-        let canSpawnAfterimage = !isSystemWideTransition
+        let canSpawnAfterimage =
+            !isSystemWideTransition
             && now >= suppressUntil
             && isMouseDown
             && (now - lastMouseMoveTime) <= recentMouseMoveWindow
@@ -317,7 +321,8 @@ final class ExternalWindowTracker {
             state.lastSeenTime = now
             state.ownerPID = info.ownerPID
 
-            let sizeUnchanged = abs(info.appKitFrame.width - state.lastBounds.width) < 1.0
+            let sizeUnchanged =
+                abs(info.appKitFrame.width - state.lastBounds.width) < 1.0
                 && abs(info.appKitFrame.height - state.lastBounds.height) < 1.0
 
             let distance = hypot(
@@ -325,22 +330,26 @@ final class ExternalWindowTracker {
                 info.appKitFrame.origin.y - state.lastSpawnBounds.origin.y
             )
 
-            let isCursorNearWindow = state.lastBounds.insetBy(dx: -160, dy: -160).contains(mouseLocation)
+            let isCursorNearWindow =
+                state.lastBounds.insetBy(dx: -160, dy: -160).contains(mouseLocation)
                 || info.appKitFrame.insetBy(dx: -160, dy: -160).contains(mouseLocation)
-            let isActiveDraggedWindow = canSpawnAfterimage
+            let isActiveDraggedWindow =
+                canSpawnAfterimage
                 && activeDraggedWindowID == wid
                 && isCursorNearWindow
 
             let dw = state.lastSpawnBounds.width - info.appKitFrame.width
             let dh = state.lastSpawnBounds.height - info.appKitFrame.height
-            let areaShrank = (info.appKitFrame.width * info.appKitFrame.height)
+            let areaShrank =
+                (info.appKitFrame.width * info.appKitFrame.height)
                 < (state.lastSpawnBounds.width * state.lastSpawnBounds.height)
             let shrinkDelta = max(max(0, dw), max(0, dh))
 
             if isActiveDraggedWindow
                 && sizeUnchanged
                 && distance >= settings.externalMinimumMoveDistance
-                && (now - state.lastSpawnTime) >= settings.externalSpawnIntervalSeconds {
+                && (now - state.lastSpawnTime) >= settings.externalSpawnIntervalSeconds
+            {
 
                 let targetScreen = screenContaining(rect: state.lastSpawnBounds)
                 let scale = max(1.0, targetScreen?.backingScaleFactor ?? 2.0)
@@ -379,7 +388,8 @@ final class ExternalWindowTracker {
                 if !isSystemWideTransition
                     && now >= suppressUntil
                     && areaShrank
-                    && shrinkDelta >= settings.externalMinimumShrinkDelta {
+                    && shrinkDelta >= settings.externalMinimumShrinkDelta
+                {
                     let targetScreen = screenContaining(rect: state.lastSpawnBounds)
                     let scale = max(1.0, targetScreen?.backingScaleFactor ?? 2.0)
 
@@ -431,7 +441,8 @@ final class ExternalWindowTracker {
                 }
             } else if !isActiveDraggedWindow {
                 // ドラッグ中でない移動（仮想デスクトップ切替等）は基準位置のみ同期して誤発光を防ぐ
-                let mayStartDrag = canSpawnAfterimage
+                let mayStartDrag =
+                    canSpawnAfterimage
                     && activeDraggedWindowID == nil
                     && isCursorNearWindow
                 if !mayStartDrag {
@@ -452,12 +463,13 @@ final class ExternalWindowTracker {
 
             // 単一ウィンドウが最小化（Dock へ縮小）された場合に残像バーストを発生させる
             if disappearedIDs.count == 1,
-               !isSystemWideTransition,
-               now >= suppressUntil,
-               let wid = disappearedIDs.first,
-               let state = trackedWindows[wid],
-               nonDraggedBorderSettleUntil[wid] == nil,
-               isWindowMinimized(windowID: wid, ownerPID: state.ownerPID) {
+                !isSystemWideTransition,
+                now >= suppressUntil,
+                let wid = disappearedIDs.first,
+                let state = trackedWindows[wid],
+                nonDraggedBorderSettleUntil[wid] == nil,
+                isWindowMinimized(windowID: wid, ownerPID: state.ownerPID)
+            {
                 let targetScreen = screenContaining(rect: state.lastBounds)
                 let screenFrame = targetScreen?.frame ?? CGRect(x: 0, y: 0, width: 1440, height: 900)
                 let scale = max(1.0, targetScreen?.backingScaleFactor ?? 2.0)
@@ -496,13 +508,15 @@ final class ExternalWindowTracker {
         // 他アプリのウィンドウ枠をほのかに赤く発光させつつ、ドラッグ中でない時に最前面ウィンドウの実画面キャッシュを事前ウォーム
         let frontmostPID = NSWorkspace.shared.frontmostApplication?.processIdentifier
         if !isMouseDown,
-           settings.isScreenCaptureReady,
-           let frontmostPID,
-           (now - lastPrewarmTime) >= 0.50,
-           let frontmostWindow = currentWindows.first(where: { $0.ownerPID == frontmostPID }) {
+            settings.isScreenCaptureReady,
+            let frontmostPID,
+            (now - lastPrewarmTime) >= 0.50,
+            let frontmostWindow = currentWindows.first(where: { $0.ownerPID == frontmostPID })
+        {
             let needsPrewarm: Bool
             if let cached = snapshotCache[frontmostWindow.windowID] {
-                let sizeMatches = abs(cached.size.width - frontmostWindow.appKitFrame.width) < 4.0
+                let sizeMatches =
+                    abs(cached.size.width - frontmostWindow.appKitFrame.width) < 4.0
                     && abs(cached.size.height - frontmostWindow.appKitFrame.height) < 4.0
                 needsPrewarm = !sizeMatches || (now - cached.capturedAt) >= prewarmCacheTTL
             } else {
@@ -562,12 +576,14 @@ final class ExternalWindowTracker {
 
     private func isWindowMinimized(windowID: CGWindowID, ownerPID: pid_t) -> Bool {
         guard let app = NSRunningApplication(processIdentifier: ownerPID),
-              !app.isTerminated,
-              !app.isHidden else {
+            !app.isTerminated,
+            !app.isHidden
+        else {
             return false
         }
         guard let list = CGWindowListCopyWindowInfo([.optionIncludingWindow], windowID) as? [[String: Any]],
-              let entry = list.first else {
+            let entry = list.first
+        else {
             return false
         }
         guard let layer = entry[kCGWindowLayer as String] as? Int, layer == 0 else {
@@ -584,10 +600,12 @@ final class ExternalWindowTracker {
     }
 
     private func fetchExternalWindows(now: CFTimeInterval = CACurrentMediaTime()) -> [ExternalWindowInfo] {
-        guard let rawList = CGWindowListCopyWindowInfo(
-            [.optionOnScreenOnly, .excludeDesktopElements],
-            kCGNullWindowID
-        ) as? [[String: Any]] else {
+        guard
+            let rawList = CGWindowListCopyWindowInfo(
+                [.optionOnScreenOnly, .excludeDesktopElements],
+                kCGNullWindowID
+            ) as? [[String: Any]]
+        else {
             return []
         }
 
@@ -609,7 +627,8 @@ final class ExternalWindowTracker {
                 continue
             }
             if let ownerName = entry[kCGWindowOwnerName as String] as? String,
-               ignoredSystemOwners.contains(ownerName) {
+                ignoredSystemOwners.contains(ownerName)
+            {
                 continue
             }
             guard let windowNumber = entry[kCGWindowNumber as String] as? UInt32 else {
@@ -619,7 +638,8 @@ final class ExternalWindowTracker {
                 continue
             }
             guard let boundsDict = entry[kCGWindowBounds as String] as? [String: Any],
-                  let cgRect = CGRect(dictionaryRepresentation: boundsDict as CFDictionary) else {
+                let cgRect = CGRect(dictionaryRepresentation: boundsDict as CFDictionary)
+            else {
                 continue
             }
 
@@ -661,7 +681,8 @@ final class ExternalWindowTracker {
     ) -> CGImage? {
         guard let cached = snapshotCache[windowID] else { return nil }
 
-        let sizeMatches = abs(cached.size.width - expectedSize.width) < 2.0
+        let sizeMatches =
+            abs(cached.size.width - expectedSize.width) < 2.0
             && abs(cached.size.height - expectedSize.height) < 2.0
         if !sizeMatches && !allowSizeMismatch {
             snapshotCache.removeValue(forKey: windowID)
@@ -715,10 +736,11 @@ final class ExternalWindowTracker {
                     contentFilter: filter,
                     configuration: config
                 )
-                let tinted = await self.snapshotRenderer.renderTransAmImageAsync(
-                    from: rawImage,
-                    glowIntensity: glowIntensity
-                ) ?? rawImage
+                let tinted =
+                    await self.snapshotRenderer.renderTransAmImageAsync(
+                        from: rawImage,
+                        glowIntensity: glowIntensity
+                    ) ?? rawImage
 
                 self.snapshotCache[windowID] = CachedExternalSnapshot(
                     cgImage: tinted,

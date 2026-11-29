@@ -95,10 +95,12 @@ final class DragDemoOverlayController {
     /// システム設定とオンボーディングウィンドウが大きく重なっている場合、
     /// Rex のようにシステム設定の横へスッと並べてドラッグ先を見やすくする。
     func nudgeOnboardingBesideSystemSettingsIfOverlapping() {
-        guard let onboardingWindow = screenCaptureSourceIconView?.window
+        guard
+            let onboardingWindow = screenCaptureSourceIconView?.window
                 ?? installSourceIconView?.window,
-              onboardingWindow.isVisible,
-              let sysFrame = Self.systemSettingsAppKitFrame() else {
+            onboardingWindow.isVisible,
+            let sysFrame = Self.systemSettingsAppKitFrame()
+        else {
             return
         }
 
@@ -107,7 +109,8 @@ final class DragDemoOverlayController {
             return
         }
 
-        let screen = NSScreen.screens.first(where: { $0.frame.intersects(sysFrame) })
+        let screen =
+            NSScreen.screens.first(where: { $0.frame.intersects(sysFrame) })
             ?? onboardingWindow.screen
             ?? NSScreen.main
         guard let visible = screen?.visibleFrame else { return }
@@ -241,7 +244,8 @@ final class DragDemoOverlayController {
             return
         }
 
-        let arcLift: CGFloat = mode == .systemSettings
+        let arcLift: CGFloat =
+            mode == .systemSettings
             ? min(max(distance * 0.16, 36), 92)
             : min(max(distance * 0.18, 20), 34)
         let control = NSPoint(
@@ -316,16 +320,18 @@ final class DragDemoOverlayController {
             return nil
         case .applications:
             guard let sourceView = installSourceIconView,
-                  let targetView = installTargetView,
-                  let start = Self.screenCenter(of: sourceView),
-                  let end = Self.screenCenter(of: targetView) else {
+                let targetView = installTargetView,
+                let start = Self.screenCenter(of: sourceView),
+                let end = Self.screenCenter(of: targetView)
+            else {
                 return nil
             }
             return (start, end)
         case .systemSettings:
             guard let sourceView = screenCaptureSourceIconView,
-                  let start = Self.screenCenter(of: sourceView),
-                  let sysFrame = Self.systemSettingsAppKitFrame() else {
+                let start = Self.screenCenter(of: sourceView),
+                let sysFrame = Self.systemSettingsAppKitFrame()
+            else {
                 return nil
             }
             // システム設定ウィンドウの右ペイン（画面収録アプリ一覧の中央やや上）を狙う
@@ -358,10 +364,12 @@ final class DragDemoOverlayController {
         )
         guard !pids.isEmpty else { return nil }
 
-        guard let rawList = CGWindowListCopyWindowInfo(
-            [.optionOnScreenOnly, .excludeDesktopElements],
-            kCGNullWindowID
-        ) as? [[String: Any]] else {
+        guard
+            let rawList = CGWindowListCopyWindowInfo(
+                [.optionOnScreenOnly, .excludeDesktopElements],
+                kCGNullWindowID
+            ) as? [[String: Any]]
+        else {
             return nil
         }
 
@@ -374,11 +382,12 @@ final class DragDemoOverlayController {
 
         for entry in rawList {
             guard let pid = entry[kCGWindowOwnerPID as String] as? pid_t,
-                  pids.contains(pid),
-                  let layer = entry[kCGWindowLayer as String] as? Int,
-                  layer == 0,
-                  let boundsDict = entry[kCGWindowBounds as String] as? [String: Any],
-                  let cgRect = CGRect(dictionaryRepresentation: boundsDict as CFDictionary) else {
+                pids.contains(pid),
+                let layer = entry[kCGWindowLayer as String] as? Int,
+                layer == 0,
+                let boundsDict = entry[kCGWindowBounds as String] as? [String: Any],
+                let cgRect = CGRect(dictionaryRepresentation: boundsDict as CFDictionary)
+            else {
                 continue
             }
 
@@ -470,12 +479,13 @@ private final class DragGhostIconView: NSView {
         layer?.backgroundColor = NSColor.clear.cgColor
 
         ringLayer.fillColor = NSColor.clear.cgColor
-        ringLayer.strokeColor = NSColor(
-            calibratedRed: 0.22,
-            green: 0.98,
-            blue: 0.54,
-            alpha: 0.70
-        ).cgColor
+        ringLayer.strokeColor =
+            NSColor(
+                calibratedRed: 0.22,
+                green: 0.98,
+                blue: 0.54,
+                alpha: 0.70
+            ).cgColor
         ringLayer.lineWidth = 2.0
         ringLayer.opacity = 0
         layer?.addSublayer(ringLayer)

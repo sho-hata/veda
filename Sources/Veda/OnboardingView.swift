@@ -13,7 +13,8 @@ struct OnboardingView: View {
     @State private var isInstalling: Bool = false
     @State private var installErrorMessage: String?
     @State private var isPollingActive: Bool = true
-    @State private var baselineExternalInstallStamp: String? = AppInstallHelper.installedApplicationsBundleSnapshot()?.stamp
+    @State private var baselineExternalInstallStamp: String? = AppInstallHelper.installedApplicationsBundleSnapshot()?
+        .stamp
     @State private var didCelebrateExternalInstall: Bool = false
 
     private var windowHeight: CGFloat {
@@ -55,7 +56,7 @@ struct OnboardingView: View {
             LinearGradient(
                 colors: [
                     Color(red: 0.016, green: 0.068, blue: 0.044),
-                    Color(red: 0.006, green: 0.022, blue: 0.015)
+                    Color(red: 0.006, green: 0.022, blue: 0.015),
                 ],
                 startPoint: .top,
                 endPoint: .bottom
@@ -255,7 +256,10 @@ struct OnboardingView: View {
                                 .font(.system(size: 13))
                                 .foregroundStyle(.white.opacity(0.80))
                                 .frame(width: 44, height: 44)
-                                .background(Color.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                .background(
+                                    Color.white.opacity(0.08),
+                                    in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                )
                                 .overlay(
                                     RoundedRectangle(cornerRadius: 10, style: .continuous)
                                         .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
@@ -316,7 +320,10 @@ struct OnboardingView: View {
                                     .font(.system(size: 13, weight: .semibold))
                                     .foregroundStyle(accentGNMint)
                                     .frame(width: 44, height: 44)
-                                    .background(accentGNMint.opacity(0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                    .background(
+                                        accentGNMint.opacity(0.12),
+                                        in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    )
                                     .overlay(
                                         RoundedRectangle(cornerRadius: 10, style: .continuous)
                                             .strokeBorder(accentGNMint.opacity(0.42), lineWidth: 1)
@@ -405,7 +412,10 @@ struct OnboardingView: View {
             content()
         }
         .padding(12)
-        .background(Color(red: 0.14, green: 0.95, blue: 0.52).opacity(0.045), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .background(
+            Color(red: 0.14, green: 0.95, blue: 0.52).opacity(0.045),
+            in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+        )
         .overlay(
             RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .strokeBorder(
@@ -521,8 +531,9 @@ struct OnboardingView: View {
                 if !didCelebrateExternalInstall {
                     let current = AppInstallHelper.currentInstallState()
                     if !current.isInstalled,
-                       let external = AppInstallHelper.installedApplicationsBundleSnapshot(),
-                       external.stamp != baselineExternalInstallStamp {
+                        let external = AppInstallHelper.installedApplicationsBundleSnapshot(),
+                        external.stamp != baselineExternalInstallStamp
+                    {
                         // Veda 起動中に Finder 等から /Applications へコピーされた瞬間を検知して GN 粒子リング 2 つを再生
                         didCelebrateExternalInstall = true
                         baselineExternalInstallStamp = external.stamp
@@ -655,7 +666,7 @@ private final class DraggableAppTileNSView: NSView, NSDraggingSource {
 
             label.leadingAnchor.constraint(equalTo: iconView.trailingAnchor, constant: 8),
             label.centerYAnchor.constraint(equalTo: centerYAnchor),
-            label.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -8)
+            label.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -8),
         ])
     }
 
@@ -680,19 +691,21 @@ private final class DraggableAppTileNSView: NSView, NSDraggingSource {
     private func updateLayerStyle() {
         guard let layer else { return }
         layer.cornerRadius = 10
-        layer.backgroundColor = NSColor(
-            calibratedRed: 0.14,
-            green: 0.94,
-            blue: 0.48,
-            alpha: isHovered ? 0.22 : 0.11
-        ).cgColor
+        layer.backgroundColor =
+            NSColor(
+                calibratedRed: 0.14,
+                green: 0.94,
+                blue: 0.48,
+                alpha: isHovered ? 0.22 : 0.11
+            ).cgColor
         layer.borderWidth = isHovered ? 1.4 : 1.0
-        layer.borderColor = NSColor(
-            calibratedRed: 0.26,
-            green: 0.98,
-            blue: 0.56,
-            alpha: isHovered ? 0.88 : 0.48
-        ).cgColor
+        layer.borderColor =
+            NSColor(
+                calibratedRed: 0.26,
+                green: 0.98,
+                blue: 0.56,
+                alpha: isHovered ? 0.88 : 0.48
+            ).cgColor
     }
 
     override func updateTrackingAreas() {

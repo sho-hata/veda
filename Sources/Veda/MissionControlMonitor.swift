@@ -3,24 +3,27 @@ import CoreGraphics
 import Darwin
 import Foundation
 
-private typealias SLSNotifyProc = @convention(c) (
-    UInt32,
-    UnsafeMutableRawPointer?,
-    UInt32,
-    UnsafeMutableRawPointer?
-) -> Void
+private typealias SLSNotifyProc =
+    @convention(c) (
+        UInt32,
+        UnsafeMutableRawPointer?,
+        UInt32,
+        UnsafeMutableRawPointer?
+    ) -> Void
 
-private typealias SLSRegisterNotifyProcFn = @convention(c) (
-    SLSNotifyProc,
-    UInt32,
-    UnsafeMutableRawPointer?
-) -> CGError
+private typealias SLSRegisterNotifyProcFn =
+    @convention(c) (
+        SLSNotifyProc,
+        UInt32,
+        UnsafeMutableRawPointer?
+    ) -> CGError
 
-private typealias SLSRemoveNotifyProcFn = @convention(c) (
-    SLSNotifyProc,
-    UInt32,
-    UnsafeMutableRawPointer?
-) -> CGError
+private typealias SLSRemoveNotifyProcFn =
+    @convention(c) (
+        SLSNotifyProc,
+        UInt32,
+        UnsafeMutableRawPointer?
+    ) -> CGError
 
 private let missionControlSkyLightCallback: SLSNotifyProc = { eventType, _, _, _ in
     DispatchQueue.main.async {
@@ -40,10 +43,10 @@ final class MissionControlMonitor {
 
     // SkyLight / CoreGraphics WindowServer の Mission Control / Exposé 通知 ID
     private static let enterEventTypes: [UInt32] = [
-        1204, // Mission Control（仮想ディスプレイ一覧 / 全ウィンドウ表示）開始
-        1205, // App Exposé 開始
-        1206, // デスクトップを表示 開始
-        1207  // ウィンドウグループ Exposé 開始
+        1204,  // Mission Control（仮想ディスプレイ一覧 / 全ウィンドウ表示）開始
+        1205,  // App Exposé 開始
+        1206,  // デスクトップを表示 開始
+        1207,  // ウィンドウグループ Exposé 開始
     ]
     private static let exitEventType: UInt32 = 1208
     private static var allEventTypes: [UInt32] {
@@ -137,10 +140,12 @@ final class MissionControlMonitor {
         if maxAge > 0, (now - lastWindowListCheckTime) < maxAge {
             return
         }
-        guard let rawList = CGWindowListCopyWindowInfo(
-            [.optionOnScreenOnly, .excludeDesktopElements],
-            kCGNullWindowID
-        ) as? [[String: Any]] else {
+        guard
+            let rawList = CGWindowListCopyWindowInfo(
+                [.optionOnScreenOnly, .excludeDesktopElements],
+                kCGNullWindowID
+            ) as? [[String: Any]]
+        else {
             return
         }
         updateWindowListDetection(rawWindowList: rawList, now: now)
@@ -191,13 +196,14 @@ final class MissionControlMonitor {
                 "/System/Library/Frameworks/CoreGraphics.framework/CoreGraphics",
                 "CGSRegisterNotifyProc",
                 "CGSRemoveNotifyProc"
-            )
+            ),
         ]
 
         for candidate in candidates {
             guard let handle = dlopen(candidate.path, RTLD_LAZY) else { continue }
             guard let regPtr = dlsym(handle, candidate.registerSymbol),
-                  let remPtr = dlsym(handle, candidate.removeSymbol) else {
+                let remPtr = dlsym(handle, candidate.removeSymbol)
+            else {
                 dlclose(handle)
                 continue
             }
@@ -205,11 +211,8 @@ final class MissionControlMonitor {
             let regFn = unsafeBitCast(regPtr, to: SLSRegisterNotifyProcFn.self)
             let remFn = unsafeBitCast(remPtr, to: SLSRemoveNotifyProcFn.self)
 
-            var registered: [UInt32] = []
-            for event in Self.allEventTypes {
-                if regFn(missionControlSkyLightCallback, event, nil) == .success {
-                    registered.append(event)
-                }
+            let registered = Self.allEventTypes.filter {
+                regFn(missionControlSkyLightCallback, $0, nil) == .success
             }
 
             if !registered.isEmpty {
@@ -249,7 +252,8 @@ final class MissionControlMonitor {
     static func detectMissionControlOverlay(in rawWindowList: [[String: Any]]) -> Bool {
         for entry in rawWindowList {
             guard let ownerName = entry[kCGWindowOwnerName as String] as? String,
-                  ownerName == "Dock" else {
+                ownerName == "Dock"
+            else {
                 continue
             }
 
@@ -262,8 +266,9 @@ final class MissionControlMonitor {
             }
 
             if let name = entry[kCGWindowName as String] as? String,
-               layer != 0,
-               name.localizedCaseInsensitiveContains("Mission Control") {
+                layer != 0,
+                name.localizedCaseInsensitiveContains("Mission Control")
+            {
                 return true
             }
 
@@ -271,7 +276,8 @@ final class MissionControlMonitor {
             // オーバーレイ／Spaces バーウィンドウを生成する（通常 Dock は layer 20）。
             if layer == 18 {
                 if let boundsDict = entry[kCGWindowBounds as String] as? [String: Any],
-                   let rect = CGRect(dictionaryRepresentation: boundsDict as CFDictionary) {
+                    let rect = CGRect(dictionaryRepresentation: boundsDict as CFDictionary)
+                {
                     if rect.width >= 100 && rect.height >= 40 {
                         return true
                     }

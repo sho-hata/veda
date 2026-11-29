@@ -130,6 +130,8 @@ final class OverlayManager {
     }
 
     func detach() {
+        // stop/detach は deinit を待たずに監視を外す明示的なライフサイクル操作
+        // swiftlint:disable:next notification_center_detachment
         NotificationCenter.default.removeObserver(self)
         NSWorkspace.shared.notificationCenter.removeObserver(self)
         if let token = missionControlObserverToken {
@@ -318,10 +320,11 @@ final class OverlayManager {
                 Task { @MainActor [weak self] in
                     try? await Task.sleep(for: .milliseconds(delayMs))
                     guard let self,
-                          self.settings.isEnabled,
-                          !self.missionControlMonitor.isActive,
-                          CACurrentMediaTime() >= self.suppressAfterimagesUntil,
-                          let overlayWindow = self.overlayWindow else {
+                        self.settings.isEnabled,
+                        !self.missionControlMonitor.isActive,
+                        CACurrentMediaTime() >= self.suppressAfterimagesUntil,
+                        let overlayWindow = self.overlayWindow
+                    else {
                         return
                     }
                     if let targetWindowNumber {
@@ -376,9 +379,10 @@ final class OverlayManager {
 
         let now = CACurrentMediaTime()
         let currentRect = currentContentRectInScreen(for: mainWindow)
-        let sizeChangedSinceLastEvent = lastObservedSize.map {
-            abs(currentRect.width - $0.width) >= 1.0 || abs(currentRect.height - $0.height) >= 1.0
-        } ?? false
+        let sizeChangedSinceLastEvent =
+            lastObservedSize.map {
+                abs(currentRect.width - $0.width) >= 1.0 || abs(currentRect.height - $0.height) >= 1.0
+            } ?? false
         lastObservedSize = currentRect.size
 
         // リサイズを伴う座標変化（左上・左辺・下辺ドラッグ等）は didResize 側で処理する
@@ -389,9 +393,10 @@ final class OverlayManager {
         missionControlMonitor.refreshFromSystemWindowListIfStale()
 
         guard settings.isEnabled,
-              !missionControlMonitor.isActive,
-              now >= suppressAfterimagesUntil,
-              isPrimaryMouseButtonPressed() else {
+            !missionControlMonitor.isActive,
+            now >= suppressAfterimagesUntil,
+            isPrimaryMouseButtonPressed()
+        else {
             lastSpawnFrame = currentRect
             return
         }
@@ -399,7 +404,8 @@ final class OverlayManager {
         if let previousRect = lastSpawnFrame {
             // 過去の未達リサイズ由来のサイズズレがあれば基準をリセットして移動を継続できるようにする
             if abs(currentRect.width - previousRect.width) >= 1.0
-                || abs(currentRect.height - previousRect.height) >= 1.0 {
+                || abs(currentRect.height - previousRect.height) >= 1.0
+            {
                 lastSpawnFrame = currentRect
                 return
             }
@@ -465,9 +471,10 @@ final class OverlayManager {
         missionControlMonitor.refreshFromSystemWindowListIfStale()
 
         if settings.isEnabled,
-           !missionControlMonitor.isActive,
-           now >= suppressAfterimagesUntil,
-           let previousRect = lastSpawnFrame {
+            !missionControlMonitor.isActive,
+            now >= suppressAfterimagesUntil,
+            let previousRect = lastSpawnFrame
+        {
             let dw = previousRect.width - currentRect.width
             let dh = previousRect.height - currentRect.height
             let areaShrank = (currentRect.width * currentRect.height) < (previousRect.width * previousRect.height)
@@ -494,7 +501,8 @@ final class OverlayManager {
                 } else if shrinkDelta >= 44.0 {
                     // 一括縮小（タイル配置や拡大解除など）は段階的な縮小残像を発生させる
                     let scale = max(1.0, mainWindow.backingScaleFactor)
-                    let snapshot = snapshotRenderer.reusableCachedSnapshot()
+                    let snapshot =
+                        snapshotRenderer.reusableCachedSnapshot()
                         ?? snapshotRenderer.snapshot(
                             for: contentView,
                             scale: scale,
@@ -553,14 +561,16 @@ final class OverlayManager {
 
         let now = CACurrentMediaTime()
         guard settings.isEnabled,
-              !missionControlMonitor.isActive,
-              now >= suppressAfterimagesUntil else {
+            !missionControlMonitor.isActive,
+            now >= suppressAfterimagesUntil
+        else {
             clearAllEffects()
             return
         }
 
         let fromRect = currentContentRectInScreen(for: mainWindow)
-        let screenFrame = (mainWindow.screen ?? screenContaining(rect: fromRect))?.frame
+        let screenFrame =
+            (mainWindow.screen ?? screenContaining(rect: fromRect))?.frame
             ?? CGRect(x: 0, y: 0, width: 1440, height: 900)
         let targetWidth = max(64, fromRect.width * 0.28)
         let targetHeight = max(44, fromRect.height * 0.28)
@@ -706,12 +716,13 @@ final class OverlayManager {
         containerLayer.frame = alignedFrame
         containerLayer.contentsScale = scale
         containerLayer.masksToBounds = false
-        containerLayer.shadowColor = NSColor(
-            calibratedRed: 1.0,
-            green: 0.08,
-            blue: 0.30,
-            alpha: 1.0
-        ).cgColor
+        containerLayer.shadowColor =
+            NSColor(
+                calibratedRed: 1.0,
+                green: 0.08,
+                blue: 0.30,
+                alpha: 1.0
+            ).cgColor
         let baseShadowRadius = CGFloat(4.0 + glowIntensity * 7.0)
         containerLayer.shadowRadius = baseShadowRadius
         containerLayer.shadowOpacity = Float(min(0.80, 0.35 + glowIntensity * 0.35))
@@ -731,12 +742,13 @@ final class OverlayManager {
         imageLayer.cornerCurve = .continuous
         imageLayer.masksToBounds = true
         imageLayer.borderWidth = CGFloat(1.4 + glowIntensity * 0.7)
-        imageLayer.borderColor = NSColor(
-            calibratedRed: 1.0,
-            green: 0.30,
-            blue: 0.54,
-            alpha: CGFloat(min(0.98, 0.65 + glowIntensity * 0.35))
-        ).cgColor
+        imageLayer.borderColor =
+            NSColor(
+                calibratedRed: 1.0,
+                green: 0.30,
+                blue: 0.54,
+                alpha: CGFloat(min(0.98, 0.65 + glowIntensity * 0.35))
+            ).cgColor
 
         if let snapshotImage {
             imageLayer.contents = snapshotImage
@@ -749,7 +761,7 @@ final class OverlayManager {
             gradient.colors = [
                 NSColor(calibratedRed: 1.0, green: 0.14, blue: 0.38, alpha: 0.30).cgColor,
                 NSColor(calibratedRed: 0.78, green: 0.04, blue: 0.24, alpha: 0.18).cgColor,
-                NSColor(calibratedRed: 1.0, green: 0.20, blue: 0.46, alpha: 0.28).cgColor
+                NSColor(calibratedRed: 1.0, green: 0.20, blue: 0.46, alpha: 0.28).cgColor,
             ]
             gradient.startPoint = CGPoint(x: 0.0, y: 1.0)
             gradient.endPoint = CGPoint(x: 1.0, y: 0.0)
@@ -840,9 +852,9 @@ final class OverlayManager {
         activeLayers.removeAll()
         for layer in layersToRemove {
             layer.removeAllAnimations()
-            layer.sublayers?.forEach {
-                $0.contents = nil
-                $0.removeFromSuperlayer()
+            for sublayer in layer.sublayers ?? [] {
+                sublayer.contents = nil
+                sublayer.removeFromSuperlayer()
             }
             layer.contents = nil
             layer.removeFromSuperlayer()

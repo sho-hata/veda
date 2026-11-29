@@ -64,7 +64,7 @@ struct TransAmConsoleView: View {
 
             consoleBody(state: visualState)
                 .onChange(of: visualState.didComplete) { _, finished in
-                    guard finished, case let .activating(startedAt) = phase else { return }
+                    guard finished, case .activating(let startedAt) = phase else { return }
                     if completedStartTime != startedAt {
                         completedStartTime = startedAt
                         onComplete()
@@ -132,7 +132,7 @@ struct TransAmConsoleView: View {
                 didComplete: false
             )
 
-        case let .activating(startedAt):
+        case .activating(let startedAt):
             let elapsed = max(0.0, now.timeIntervalSince(startedAt))
             let t = min(elapsed, Self.activationDuration)
 
@@ -332,7 +332,7 @@ struct TransAmConsoleView: View {
                         Gradient(colors: [
                             centerBgInner.opacity(0.95 + breath * 0.05),
                             centerBgOuter,
-                            blendColor(from: (0.005, 0.035, 0.01), to: (0.015, 0.008, 0.05), progress: bgMix)
+                            blendColor(from: (0.005, 0.035, 0.01), to: (0.015, 0.008, 0.05), progress: bgMix),
                         ]),
                         center: center,
                         startRadius: 6 * uiScale,
@@ -400,7 +400,7 @@ struct TransAmConsoleView: View {
                         with: .radialGradient(
                             Gradient(colors: [
                                 Color(red: 0.20, green: 0.10, blue: 0.50).opacity(0.95 * mAlpha),
-                                Color(red: 0.045, green: 0.016, blue: 0.19).opacity(0.96 * mAlpha)
+                                Color(red: 0.045, green: 0.016, blue: 0.19).opacity(0.96 * mAlpha),
                             ]),
                             center: center,
                             startRadius: 4 * uiScale,
@@ -412,8 +412,10 @@ struct TransAmConsoleView: View {
                     var innerDiag = Path()
                     for deg in [-126.0, -54.0, 56.0, 124.0] {
                         let rad = deg * .pi / 180.0
-                        innerDiag.move(to: ellipsePoint(center: center, rx: sInnerRx * 0.22, ry: sInnerRy * 0.22, angle: rad))
-                        innerDiag.addLine(to: ellipsePoint(center: center, rx: sInnerRx * 0.98, ry: sInnerRy * 0.98, angle: rad))
+                        innerDiag.move(
+                            to: ellipsePoint(center: center, rx: sInnerRx * 0.22, ry: sInnerRy * 0.22, angle: rad))
+                        innerDiag.addLine(
+                            to: ellipsePoint(center: center, rx: sInnerRx * 0.98, ry: sInnerRy * 0.98, angle: rad))
                     }
                     ctx.drawLayer { layerCtx in
                         layerCtx.clip(to: corePoly)
@@ -469,7 +471,8 @@ struct TransAmConsoleView: View {
                     // 多角形内縁の控えめなソフトグロー（滑らかな楕円線ではなく、角張った内縁に沿ってわずかに滲む）
                     ctx.drawLayer { layerCtx in
                         layerCtx.addFilter(.blur(radius: 4.0 * uiScale))
-                        layerCtx.stroke(corePoly, with: .color(ringHotColor.opacity(0.42 * mAlpha)), lineWidth: 1.5 * uiScale)
+                        layerCtx.stroke(
+                            corePoly, with: .color(ringHotColor.opacity(0.42 * mAlpha)), lineWidth: 1.5 * uiScale)
                     }
                 }
 
@@ -520,7 +523,7 @@ struct TransAmConsoleView: View {
                     with: .linearGradient(
                         Gradient(colors: [
                             Color.white.opacity(0.065),
-                            Color.white.opacity(0.0)
+                            Color.white.opacity(0.0),
                         ]),
                         startPoint: CGPoint(x: w * 0.5, y: 0),
                         endPoint: CGPoint(x: w * 0.5, y: h * 0.22)
@@ -585,7 +588,8 @@ struct TransAmConsoleView: View {
                         )
                         .overlay(
                             Capsule()
-                                .strokeBorder(Color(red: 0.55, green: 1.0, blue: 0.38).opacity(0.75), lineWidth: 1.0 * uiScale)
+                                .strokeBorder(
+                                    Color(red: 0.55, green: 1.0, blue: 0.38).opacity(0.75), lineWidth: 1.0 * uiScale)
                         )
                         .shadow(color: Color(red: 0.30, green: 1.0, blue: 0.32).opacity(0.55), radius: 8 * uiScale)
                         .position(x: geo.size.width * 0.50, y: geo.size.height * 0.705)
@@ -621,7 +625,7 @@ struct TransAmConsoleView: View {
                     .init(color: .white.opacity(startAlpha), location: 0.0),
                     .init(color: .white.opacity(startAlpha), location: tail),
                     .init(color: .white.opacity(endAlpha), location: min(1.0, head)),
-                    .init(color: .white.opacity(endAlpha), location: 1.0)
+                    .init(color: .white.opacity(endAlpha), location: 1.0),
                 ],
                 startPoint: .leading,
                 endPoint: .trailing
@@ -811,7 +815,7 @@ struct TransAmConsoleView: View {
                 Gradient(colors: [
                     lemonYellow.opacity(0.94 * opacity),
                     brightGreen.opacity(0.94 * opacity),
-                    lemonYellow.opacity(0.94 * opacity)
+                    lemonYellow.opacity(0.94 * opacity),
                 ]),
                 startPoint: CGPoint(x: center.x - outerRx * 0.72, y: center.y - outerRy),
                 endPoint: CGPoint(x: center.x + outerRx * 0.72, y: center.y - outerRy)
@@ -823,7 +827,7 @@ struct TransAmConsoleView: View {
             with: .linearGradient(
                 Gradient(colors: [
                     limeGreen.opacity(0.92 * opacity),
-                    brightGreen.opacity(0.88 * opacity)
+                    brightGreen.opacity(0.88 * opacity),
                 ]),
                 startPoint: CGPoint(x: center.x - outerRx, y: center.y - outerRy * 0.5),
                 endPoint: CGPoint(x: center.x - innerRx, y: center.y + outerRy * 0.3)
@@ -834,7 +838,7 @@ struct TransAmConsoleView: View {
             with: .linearGradient(
                 Gradient(colors: [
                     brightGreen.opacity(0.90 * opacity),
-                    lemonYellow.opacity(0.95 * opacity)
+                    lemonYellow.opacity(0.95 * opacity),
                 ]),
                 startPoint: CGPoint(x: center.x - outerRx * 0.9, y: center.y + outerRy * 0.2),
                 endPoint: CGPoint(x: center.x - innerRx * 0.4, y: center.y + outerRy * 0.95)
@@ -845,7 +849,7 @@ struct TransAmConsoleView: View {
             with: .linearGradient(
                 Gradient(colors: [
                     brightGreen.opacity(0.88 * opacity),
-                    limeGreen.opacity(0.92 * opacity)
+                    limeGreen.opacity(0.92 * opacity),
                 ]),
                 startPoint: CGPoint(x: center.x + innerRx, y: center.y - outerRy * 0.5),
                 endPoint: CGPoint(x: center.x + outerRx, y: center.y + outerRy * 0.3)
@@ -856,7 +860,7 @@ struct TransAmConsoleView: View {
             with: .linearGradient(
                 Gradient(colors: [
                     brightGreen.opacity(0.90 * opacity),
-                    lemonYellow.opacity(0.95 * opacity)
+                    lemonYellow.opacity(0.95 * opacity),
                 ]),
                 startPoint: CGPoint(x: center.x + outerRx * 0.9, y: center.y + outerRy * 0.2),
                 endPoint: CGPoint(x: center.x + innerRx * 0.4, y: center.y + outerRy * 0.95)
@@ -890,9 +894,12 @@ struct TransAmConsoleView: View {
         var yellowTicks = Path()
         for dir in [-1.0, 1.0] as [CGFloat] {
             let tx = center.x + dir * (innerRx * 0.96)
-            yellowTicks.addRect(CGRect(x: tx - 3.5 * uiScale, y: hy - 1.8 * uiScale, width: 7 * uiScale, height: 3.6 * uiScale))
+            yellowTicks.addRect(
+                CGRect(x: tx - 3.5 * uiScale, y: hy - 1.8 * uiScale, width: 7 * uiScale, height: 3.6 * uiScale))
             let innerTx = center.x + dir * (innerRx * 0.72)
-            yellowTicks.addRect(CGRect(x: innerTx - 4.0 * uiScale, y: center.y - 2.2 * uiScale, width: 8 * uiScale, height: 4.4 * uiScale))
+            yellowTicks.addRect(
+                CGRect(
+                    x: innerTx - 4.0 * uiScale, y: center.y - 2.2 * uiScale, width: 8 * uiScale, height: 4.4 * uiScale))
         }
         ctx.fill(yellowTicks, with: .color(lemonYellow.opacity(0.92 * opacity)))
 
@@ -945,8 +952,10 @@ struct TransAmConsoleView: View {
             width: innerRx * 1.52,
             height: innerRy * 1.52
         )
-        ctx.stroke(Path(ellipseIn: ring1Rect), with: .color(circleColor.opacity(0.50 * opacity)), lineWidth: 1.3 * uiScale)
-        ctx.stroke(Path(ellipseIn: ring2Rect), with: .color(circleColor.opacity(0.40 * opacity)), lineWidth: 1.1 * uiScale)
+        ctx.stroke(
+            Path(ellipseIn: ring1Rect), with: .color(circleColor.opacity(0.50 * opacity)), lineWidth: 1.3 * uiScale)
+        ctx.stroke(
+            Path(ellipseIn: ring2Rect), with: .color(circleColor.opacity(0.40 * opacity)), lineWidth: 1.1 * uiScale)
 
         var topTick = Path()
         topTick.move(to: CGPoint(x: center.x, y: center.y - outerRy * 0.99))
@@ -1042,7 +1051,7 @@ struct TransAmConsoleView: View {
             ePt(150.5),
             ePt(180.0 - d, rxScale: diagScale, ryScale: diagScale),
             ePt(180.0, rxScale: midScale),
-            ePt(-180.0 + d, rxScale: diagScale, ryScale: diagScale)
+            ePt(-180.0 + d, rxScale: diagScale, ryScale: diagScale),
         ])
     }
 
@@ -1106,13 +1115,13 @@ struct TransAmConsoleView: View {
             (
                 outer: [
                     (-150.5, 0.08),
-                    (-150.5, 1.09), // 左端の細いバリ突起
+                    (-150.5, 1.09),  // 左端の細いバリ突起
                     (-148.2, 1.09),
-                    (-148.2, 0.86), // 本体外縁へ一段落ちる
+                    (-148.2, 0.86),  // 本体外縁へ一段落ちる
                     (-122.0, 0.91),
                     (-122.0, 0.08),
-                    (-123.4, 0.00), // 内側角面取り
-                    (-149.1, 0.00)
+                    (-123.4, 0.00),  // 内側角面取り
+                    (-149.1, 0.00),
                 ],
                 bevelRange: (-149.1, -123.4)
             ),
@@ -1120,13 +1129,13 @@ struct TransAmConsoleView: View {
             (
                 outer: [
                     (-119.5, 0.08),
-                    (-119.5, 1.14), // 左側の細いバリ突起
+                    (-119.5, 1.14),  // 左側の細いバリ突起
                     (-117.1, 1.14),
-                    (-117.1, 0.98), // 本体は中央上よりわずかに低い段差
+                    (-117.1, 0.98),  // 本体は中央上よりわずかに低い段差
                     (-107.0, 1.00),
                     (-107.0, 0.08),
                     (-108.0, 0.00),
-                    (-118.5, 0.00)
+                    (-118.5, 0.00),
                 ],
                 bevelRange: (-118.5, -108.0)
             ),
@@ -1135,69 +1144,69 @@ struct TransAmConsoleView: View {
                 outer: [
                     (-104.5, 0.08),
                     (-104.5, 1.06),
-                    (-75.5,  1.06),
-                    (-75.5,  0.08),
-                    (-77.0,  0.00),
-                    (-103.0, 0.00)
+                    (-75.5, 1.06),
+                    (-75.5, 0.08),
+                    (-77.0, 0.00),
+                    (-103.0, 0.00),
                 ],
                 bevelRange: (-103.0, -77.0)
             ),
             // 4. 右中（2と左右対称・右側外端にスッと伸びるシャープなバリ突起）
             (
                 outer: [
-                    (-73.0,  0.08),
-                    (-73.0,  1.00),
-                    (-62.9,  0.98),
-                    (-62.9,  1.14), // 右側の細いバリ突起
-                    (-60.5,  1.14),
-                    (-60.5,  0.08),
-                    (-61.5,  0.00),
-                    (-72.0,  0.00)
+                    (-73.0, 0.08),
+                    (-73.0, 1.00),
+                    (-62.9, 0.98),
+                    (-62.9, 1.14),  // 右側の細いバリ突起
+                    (-60.5, 1.14),
+                    (-60.5, 0.08),
+                    (-61.5, 0.00),
+                    (-72.0, 0.00),
                 ],
                 bevelRange: (-72.0, -61.5)
             ),
             // 5. 右肩（1と左右対称・やや低め・右台形境界側にシャープな細いバリ突起）
             (
                 outer: [
-                    (-58.0,  0.08),
-                    (-58.0,  0.91),
-                    (-31.8,  0.86),
-                    (-31.8,  1.09), // 右端の細いバリ突起
-                    (-29.5,  1.09),
-                    (-29.5,  0.08),
-                    (-30.9,  0.00),
-                    (-56.6,  0.00)
+                    (-58.0, 0.08),
+                    (-58.0, 0.91),
+                    (-31.8, 0.86),
+                    (-31.8, 1.09),  // 右端の細いバリ突起
+                    (-29.5, 1.09),
+                    (-29.5, 0.08),
+                    (-30.9, 0.00),
+                    (-56.6, 0.00),
                 ],
                 bevelRange: (-56.6, -30.9)
             ),
             // 6. 右下（スリムな直線ポリゴン・右台形境界側に細いバリ突起）
             (
                 outer: [
-                    (29.5,   0.06),
-                    (29.5,   0.95), // 右端の細いバリ突起
-                    (31.8,   0.95),
-                    (31.8,   0.67), // スリムな外縁へ一段落ちる
-                    (54.0,   0.65),
-                    (75.5,   0.61),
-                    (75.5,   0.00),
-                    (30.8,   0.00)
+                    (29.5, 0.06),
+                    (29.5, 0.95),  // 右端の細いバリ突起
+                    (31.8, 0.95),
+                    (31.8, 0.67),  // スリムな外縁へ一段落ちる
+                    (54.0, 0.65),
+                    (75.5, 0.61),
+                    (75.5, 0.00),
+                    (30.8, 0.00),
                 ],
                 bevelRange: (30.8, 75.0)
             ),
             // 7. 左下（6と左右対称・スリムな直線ポリゴン・左台形境界側に細いバリ突起）
             (
                 outer: [
-                    (104.5,  0.00),
-                    (104.5,  0.61),
-                    (126.0,  0.65),
-                    (148.2,  0.67),
-                    (148.2,  0.95), // 左端の細いバリ突起
-                    (150.5,  0.95),
-                    (150.5,  0.06),
-                    (149.2,  0.00)
+                    (104.5, 0.00),
+                    (104.5, 0.61),
+                    (126.0, 0.65),
+                    (148.2, 0.67),
+                    (148.2, 0.95),  // 左端の細いバリ突起
+                    (150.5, 0.95),
+                    (150.5, 0.06),
+                    (149.2, 0.00),
                 ],
                 bevelRange: (105.0, 149.2)
-            )
+            ),
         ]
 
         let pulseBoost: Double = isActive ? (0.94 + 0.06 * breath) : 1.0
@@ -1230,7 +1239,7 @@ struct TransAmConsoleView: View {
                     Gradient(colors: [
                         ringHot.opacity(0.84 * alpha),
                         ringCore.opacity(0.78 * alpha),
-                        ringHot.opacity(0.70 * alpha)
+                        ringHot.opacity(0.70 * alpha),
                     ]),
                     center: center,
                     startRadius: innerRy * 0.90,
@@ -1249,7 +1258,7 @@ struct TransAmConsoleView: View {
                     (bevelRange.0, 0.12),
                     (bevelRange.1, 0.12),
                     (bevelRange.1, 0.00),
-                    (bevelRange.0, 0.00)
+                    (bevelRange.0, 0.00),
                 ]
             )
             ctx.fill(innerBevel, with: .color(ringHighlight.opacity(0.21 * alpha)))
@@ -1327,7 +1336,7 @@ struct TransAmConsoleView: View {
                 CGPoint(x: center.x + dir * innerDiagX + dx, y: center.y + ySign * curInnerDiagY),
                 CGPoint(x: center.x + dir * peakX + dx, y: center.y + ySign * curPeakY),
                 CGPoint(x: center.x + dir * fullSpanX + dx, y: center.y + ySign * curTipY),
-                CGPoint(x: center.x + dir * fullSpanX + dx, y: center.y + ySign * splitHalfGap)
+                CGPoint(x: center.x + dir * fullSpanX + dx, y: center.y + ySign * splitHalfGap),
             ])
         }
 
@@ -1344,7 +1353,7 @@ struct TransAmConsoleView: View {
                 CGPoint(x: center.x + dir * innerMidX + dx, y: center.y + ySign * splitHalfGap),
                 CGPoint(x: center.x + dir * innerDiagX + dx, y: center.y + ySign * curInnerDiagY),
                 CGPoint(x: center.x + dir * bDiagX + dx, y: center.y + ySign * bDiagY),
-                CGPoint(x: center.x + dir * bMidX + dx, y: center.y + ySign * splitHalfGap)
+                CGPoint(x: center.x + dir * bMidX + dx, y: center.y + ySign * splitHalfGap),
             ])
         }
 
@@ -1358,7 +1367,7 @@ struct TransAmConsoleView: View {
             Gradient(colors: [
                 ringCore.opacity(0.68 * finalAlpha),
                 ringHot.opacity(0.75 * finalAlpha),
-                ringCore.opacity(0.84 * finalAlpha)
+                ringCore.opacity(0.84 * finalAlpha),
             ]),
             startPoint: CGPoint(x: center.x - fullSpanX + slideInward, y: center.y),
             endPoint: CGPoint(x: center.x - innerMidX + slideInward, y: center.y)
@@ -1367,7 +1376,7 @@ struct TransAmConsoleView: View {
             Gradient(colors: [
                 ringCore.opacity(0.84 * finalAlpha),
                 ringHot.opacity(0.75 * finalAlpha),
-                ringCore.opacity(0.64 * finalAlpha)
+                ringCore.opacity(0.64 * finalAlpha),
             ]),
             startPoint: CGPoint(x: center.x + innerMidX - slideInward, y: center.y),
             endPoint: CGPoint(x: center.x + fullSpanX - slideInward, y: center.y)
@@ -1461,7 +1470,7 @@ struct TransAmConsoleView: View {
                     .init(color: deepRoyalBlue.opacity(0.88 * opacityScale), location: 0.16),
                     .init(color: midCerulean.opacity(0.88 * opacityScale), location: 0.42),
                     .init(color: accentColor.opacity(0.86 * opacityScale), location: 0.72),
-                    .init(color: accentColor.opacity(0.88 * opacityScale), location: 1.00)
+                    .init(color: accentColor.opacity(0.88 * opacityScale), location: 1.00),
                 ]),
                 startPoint: start,
                 endPoint: end
@@ -1472,23 +1481,29 @@ struct TransAmConsoleView: View {
         let lowerRightPaths: [Path] = [
             fullArc((31, 74, 0.82, 0.98)),
             fullArc((31, 74, 1.02, 1.11)),
-            fullArc((72, 74, 0.87, 1.11))
+            fullArc((72, 74, 0.87, 1.11)),
         ]
         let lowerLeftPaths: [Path] = [
             fullArc((106, 149, 0.82, 0.98)),
             fullArc((106, 149, 1.02, 1.11)),
-            fullArc((106, 108, 0.87, 1.11))
+            fullArc((106, 108, 0.87, 1.11)),
         ]
 
-        let rightGradStart = ellipsePoint(center: center, rx: outerRx * 1.12, ry: outerRy * 1.12, angle: 28.0 * .pi / 180.0)
-        let rightGradEnd = ellipsePoint(center: center, rx: outerRx * 0.84, ry: outerRy * 0.84, angle: 72.0 * .pi / 180.0)
-        let leftGradStart = ellipsePoint(center: center, rx: outerRx * 1.12, ry: outerRy * 1.12, angle: 152.0 * .pi / 180.0)
-        let leftGradEnd = ellipsePoint(center: center, rx: outerRx * 0.84, ry: outerRy * 0.84, angle: 108.0 * .pi / 180.0)
+        let rightGradStart = ellipsePoint(
+            center: center, rx: outerRx * 1.12, ry: outerRy * 1.12, angle: 28.0 * .pi / 180.0)
+        let rightGradEnd = ellipsePoint(
+            center: center, rx: outerRx * 0.84, ry: outerRy * 0.84, angle: 72.0 * .pi / 180.0)
+        let leftGradStart = ellipsePoint(
+            center: center, rx: outerRx * 1.12, ry: outerRy * 1.12, angle: 152.0 * .pi / 180.0)
+        let leftGradEnd = ellipsePoint(
+            center: center, rx: outerRx * 0.84, ry: outerRy * 0.84, angle: 108.0 * .pi / 180.0)
 
         let lowerRightFill = lowerGradientShading(start: rightGradStart, end: rightGradEnd, opacityScale: 0.66 * alpha)
         let lowerLeftFill = lowerGradientShading(start: leftGradStart, end: leftGradEnd, opacityScale: 0.66 * alpha)
-        let lowerRightGlow = lowerGradientShading(start: rightGradStart, end: rightGradEnd, opacityScale: 0.26 * alpha * pulse)
-        let lowerLeftGlow = lowerGradientShading(start: leftGradStart, end: leftGradEnd, opacityScale: 0.26 * alpha * pulse)
+        let lowerRightGlow = lowerGradientShading(
+            start: rightGradStart, end: rightGradEnd, opacityScale: 0.26 * alpha * pulse)
+        let lowerLeftGlow = lowerGradientShading(
+            start: leftGradStart, end: leftGradEnd, opacityScale: 0.26 * alpha * pulse)
 
         // 2. サイド側セット（下部弧と半径を揃えつつ斜め切れ目で分離し、全体を抑えめにしてピンクウィングを主役に保つ）
         let sideSpanY = outerRy * 0.62
@@ -1498,7 +1513,7 @@ struct TransAmConsoleView: View {
                 .init(color: midCerulean.opacity(0.24 * alpha), location: 0.28),
                 .init(color: deepRoyalBlue.opacity(0.18 * alpha), location: 0.50),
                 .init(color: midCerulean.opacity(0.38 * alpha), location: 0.74),
-                .init(color: deepRoyalBlue.opacity(0.62 * alpha), location: 1.00)
+                .init(color: deepRoyalBlue.opacity(0.62 * alpha), location: 1.00),
             ]),
             startPoint: CGPoint(x: center.x, y: center.y - sideSpanY),
             endPoint: CGPoint(x: center.x, y: center.y + sideSpanY)
@@ -1509,7 +1524,7 @@ struct TransAmConsoleView: View {
                 .init(color: midCerulean.opacity(0.10 * alpha * pulse), location: 0.28),
                 .init(color: deepRoyalBlue.opacity(0.08 * alpha * pulse), location: 0.50),
                 .init(color: midCerulean.opacity(0.16 * alpha * pulse), location: 0.74),
-                .init(color: deepRoyalBlue.opacity(0.24 * alpha * pulse), location: 1.00)
+                .init(color: deepRoyalBlue.opacity(0.24 * alpha * pulse), location: 1.00),
             ]),
             startPoint: CGPoint(x: center.x, y: center.y - sideSpanY),
             endPoint: CGPoint(x: center.x, y: center.y + sideSpanY)
@@ -1519,28 +1534,36 @@ struct TransAmConsoleView: View {
             fullArc((-24, 27, 0.84, 0.98)),
             fullArc((-24, 27, 1.02, 1.11)),
             fullArc((153, 204, 0.84, 0.98)),
-            fullArc((153, 204, 1.02, 1.11))
+            fullArc((153, 204, 1.02, 1.11)),
         ]
 
         // 3. 上部セット（下部よりスリム＆控えめな輝度で、上部ピンクパーツの背面からうっすら透けつつ外縁に細く添える）
         let upperRightPaths: [Path] = [
             fullArc((-68, -31, 0.85, 0.98)),
-            fullArc((-56, -32, 1.01, 1.08))
+            fullArc((-56, -32, 1.01, 1.08)),
         ]
         let upperLeftPaths: [Path] = [
             fullArc((-149, -112, 0.85, 0.98)),
-            fullArc((-148, -124, 1.01, 1.08))
+            fullArc((-148, -124, 1.01, 1.08)),
         ]
 
-        let upperRightGradStart = ellipsePoint(center: center, rx: outerRx * 1.10, ry: outerRy * 1.10, angle: -28.0 * .pi / 180.0)
-        let upperRightGradEnd = ellipsePoint(center: center, rx: outerRx * 0.85, ry: outerRy * 0.85, angle: -64.0 * .pi / 180.0)
-        let upperLeftGradStart = ellipsePoint(center: center, rx: outerRx * 1.10, ry: outerRy * 1.10, angle: -152.0 * .pi / 180.0)
-        let upperLeftGradEnd = ellipsePoint(center: center, rx: outerRx * 0.85, ry: outerRy * 0.85, angle: -116.0 * .pi / 180.0)
+        let upperRightGradStart = ellipsePoint(
+            center: center, rx: outerRx * 1.10, ry: outerRy * 1.10, angle: -28.0 * .pi / 180.0)
+        let upperRightGradEnd = ellipsePoint(
+            center: center, rx: outerRx * 0.85, ry: outerRy * 0.85, angle: -64.0 * .pi / 180.0)
+        let upperLeftGradStart = ellipsePoint(
+            center: center, rx: outerRx * 1.10, ry: outerRy * 1.10, angle: -152.0 * .pi / 180.0)
+        let upperLeftGradEnd = ellipsePoint(
+            center: center, rx: outerRx * 0.85, ry: outerRy * 0.85, angle: -116.0 * .pi / 180.0)
 
-        let upperRightFill = lowerGradientShading(start: upperRightGradStart, end: upperRightGradEnd, opacityScale: 0.50 * alpha)
-        let upperLeftFill = lowerGradientShading(start: upperLeftGradStart, end: upperLeftGradEnd, opacityScale: 0.50 * alpha)
-        let upperRightGlow = lowerGradientShading(start: upperRightGradStart, end: upperRightGradEnd, opacityScale: 0.18 * alpha * pulse)
-        let upperLeftGlow = lowerGradientShading(start: upperLeftGradStart, end: upperLeftGradEnd, opacityScale: 0.18 * alpha * pulse)
+        let upperRightFill = lowerGradientShading(
+            start: upperRightGradStart, end: upperRightGradEnd, opacityScale: 0.50 * alpha)
+        let upperLeftFill = lowerGradientShading(
+            start: upperLeftGradStart, end: upperLeftGradEnd, opacityScale: 0.50 * alpha)
+        let upperRightGlow = lowerGradientShading(
+            start: upperRightGradStart, end: upperRightGradEnd, opacityScale: 0.18 * alpha * pulse)
+        let upperLeftGlow = lowerGradientShading(
+            start: upperLeftGradStart, end: upperLeftGradEnd, opacityScale: 0.18 * alpha * pulse)
 
         ctx.drawLayer { layerCtx in
             layerCtx.addFilter(.blur(radius: 4.5 * uiScale))
@@ -1580,7 +1603,7 @@ struct TransAmConsoleView: View {
         // 右上・左上の半透明パープル外周ブロック弧（台形上辺より上へスッキリ収める）
         let violetArcs: [(Double, Double, CGFloat, CGFloat)] = [
             (-52, -25, 1.20, 1.38),
-            (-155, -128, 1.20, 1.38)
+            (-155, -128, 1.20, 1.38),
         ]
         for arc in violetArcs {
             ctx.fill(fullArc(arc), with: .color(violetColor.opacity(0.56 * alpha)))
@@ -1610,7 +1633,7 @@ struct TransAmConsoleView: View {
             pt(0.924, 0.624),
             pt(0.874, 0.672),
             pt(0.830, 0.618),
-            pt(0.844, 0.508)
+            pt(0.844, 0.508),
         ])
 
         // 2. 中段：バイザー右壁に沿って斜めに伸びる細長い5角プレート（左下辺が下段と平行な「＼」スリット）
@@ -1619,7 +1642,7 @@ struct TransAmConsoleView: View {
             pt(0.880, 0.860),
             pt(0.850, 0.890),
             pt(0.822, 0.810),
-            pt(0.874, 0.694)
+            pt(0.874, 0.694),
         ])
 
         // 3. 下段：バイザー底辺に沿って左へ広がる面取り6角プレート
@@ -1629,13 +1652,13 @@ struct TransAmConsoleView: View {
             pt(0.810, 0.958),
             pt(0.706, 0.958),
             pt(0.696, 0.912),
-            pt(0.758, 0.828)
+            pt(0.758, 0.828),
         ])
 
         let polys: [(Path, CGPoint)] = [
             (topPoly, pt(0.894, 0.562)),
             (midPoly, pt(0.878, 0.774)),
-            (botPoly, pt(0.768, 0.900))
+            (botPoly, pt(0.768, 0.900)),
         ]
 
         // 2段階の色相変化：アクアミント → 濃ロイヤルパープル（遷移中間） → 原作の透け感あるディープマゼンタ紫（アクティブ）
@@ -1655,8 +1678,8 @@ struct TransAmConsoleView: View {
         }
 
         // トランザム時は背後の右台形や暗背景が透けるシアーな半透明（ベタ塗りせず、かつ紫の色味はしっかり残す）
-        let topAlpha = 0.68 - 0.12 * hexPhase   // standby: 0.68 -> active: 0.56
-        let botAlpha = 0.54 - 0.12 * hexPhase   // standby: 0.54 -> active: 0.42
+        let topAlpha = 0.68 - 0.12 * hexPhase  // standby: 0.68 -> active: 0.56
+        let botAlpha = 0.54 - 0.12 * hexPhase  // standby: 0.54 -> active: 0.42
 
         // 柔らかな背面グロー（ガラスパネルがわずかに発光して浮く表現）
         ctx.drawLayer { layerCtx in
@@ -1675,7 +1698,7 @@ struct TransAmConsoleView: View {
                 with: .linearGradient(
                     Gradient(colors: [
                         fillTop.opacity(topAlpha * cellPulse),
-                        fillBot.opacity(botAlpha * cellPulse)
+                        fillBot.opacity(botAlpha * cellPulse),
                     ]),
                     startPoint: CGPoint(x: center.x - w * 0.04, y: center.y - h * 0.08),
                     endPoint: CGPoint(x: center.x + w * 0.04, y: center.y + h * 0.08)
@@ -2017,12 +2040,14 @@ private struct MechaVectorText: View {
             // 1. 控えめなマゼンタグロー
             ctx.drawLayer { layerCtx in
                 layerCtx.addFilter(.blur(radius: glowRadius))
-                layerCtx.stroke(fullPath, with: .color(glowColor.opacity(0.72)), style: StrokeStyle(
-                    lineWidth: strokeWidth * 1.5,
-                    lineCap: .butt,
-                    lineJoin: .miter,
-                    miterLimit: 2.4
-                ))
+                layerCtx.stroke(
+                    fullPath, with: .color(glowColor.opacity(0.72)),
+                    style: StrokeStyle(
+                        lineWidth: strokeWidth * 1.5,
+                        lineCap: .butt,
+                        lineJoin: .miter,
+                        miterLimit: 2.4
+                    ))
             }
 
             // 2. 白抜きなしの落ち着いたピンクマゼンタストローク
@@ -2082,7 +2107,7 @@ private struct MechaVectorText: View {
             seg([
                 (0.94, 0.16), (0.80, 0.04), (0.18, 0.04), (0.06, 0.16),
                 (0.06, 0.37), (0.18, 0.49), (0.82, 0.49), (0.94, 0.61),
-                (0.94, 0.85), (0.80, 0.97), (0.18, 0.97), (0.06, 0.85)
+                (0.94, 0.85), (0.80, 0.97), (0.18, 0.97), (0.06, 0.85),
             ])
 
         case "-":
@@ -2094,7 +2119,7 @@ private struct MechaVectorText: View {
         case "0":
             seg([
                 (0.18, 0.04), (0.82, 0.04), (0.94, 0.16), (0.94, 0.85),
-                (0.82, 0.97), (0.18, 0.97), (0.06, 0.85), (0.06, 0.16), (0.18, 0.04)
+                (0.82, 0.97), (0.18, 0.97), (0.06, 0.85), (0.06, 0.16), (0.18, 0.04),
             ])
 
         case "1":
@@ -2105,16 +2130,16 @@ private struct MechaVectorText: View {
             seg([
                 (0.06, 0.18), (0.18, 0.04), (0.82, 0.04), (0.94, 0.16),
                 (0.94, 0.40), (0.82, 0.50), (0.18, 0.50), (0.06, 0.62),
-                (0.06, 0.97), (0.96, 0.97)
+                (0.06, 0.97), (0.96, 0.97),
             ])
 
         case "3":
             seg([
                 (0.08, 0.04), (0.82, 0.04), (0.94, 0.16), (0.94, 0.38),
-                (0.82, 0.49), (0.28, 0.49)
+                (0.82, 0.49), (0.28, 0.49),
             ])
             seg([
-                (0.82, 0.49), (0.94, 0.61), (0.94, 0.85), (0.82, 0.97), (0.08, 0.97)
+                (0.82, 0.49), (0.94, 0.61), (0.94, 0.85), (0.82, 0.97), (0.08, 0.97),
             ])
 
         case "4":
@@ -2124,14 +2149,14 @@ private struct MechaVectorText: View {
         case "5":
             seg([
                 (0.94, 0.04), (0.08, 0.04), (0.08, 0.48), (0.82, 0.48),
-                (0.94, 0.60), (0.94, 0.85), (0.82, 0.97), (0.08, 0.97)
+                (0.94, 0.60), (0.94, 0.85), (0.82, 0.97), (0.08, 0.97),
             ])
 
         case "6":
             seg([
                 (0.92, 0.04), (0.18, 0.04), (0.06, 0.16), (0.06, 0.85),
                 (0.18, 0.97), (0.82, 0.97), (0.94, 0.85), (0.94, 0.60),
-                (0.82, 0.49), (0.06, 0.49)
+                (0.82, 0.49), (0.06, 0.49),
             ])
 
         case "7":
@@ -2140,18 +2165,18 @@ private struct MechaVectorText: View {
         case "8":
             seg([
                 (0.18, 0.04), (0.82, 0.04), (0.94, 0.16), (0.94, 0.38),
-                (0.82, 0.49), (0.18, 0.49), (0.06, 0.38), (0.06, 0.16), (0.18, 0.04)
+                (0.82, 0.49), (0.18, 0.49), (0.06, 0.38), (0.06, 0.16), (0.18, 0.04),
             ])
             seg([
                 (0.18, 0.49), (0.06, 0.61), (0.06, 0.85), (0.18, 0.97),
-                (0.82, 0.97), (0.94, 0.85), (0.94, 0.61), (0.82, 0.49)
+                (0.82, 0.97), (0.94, 0.85), (0.94, 0.61), (0.82, 0.49),
             ])
 
         case "9":
             seg([
                 (0.94, 0.49), (0.18, 0.49), (0.06, 0.38), (0.06, 0.16),
                 (0.18, 0.04), (0.82, 0.04), (0.94, 0.16), (0.94, 0.85),
-                (0.82, 0.97), (0.12, 0.97)
+                (0.82, 0.97), (0.12, 0.97),
             ])
 
         default:

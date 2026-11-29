@@ -127,7 +127,8 @@ enum AppInstallHelper {
         }
 
         let fm = FileManager.default
-        let stagingURL = appsDir.appendingPathComponent(".\(appFileName).installing-\(UUID().uuidString)", isDirectory: true)
+        let stagingURL = appsDir.appendingPathComponent(
+            ".\(appFileName).installing-\(UUID().uuidString)", isDirectory: true)
 
         do {
             if fm.fileExists(atPath: stagingURL.path) {
@@ -186,7 +187,8 @@ enum AppInstallHelper {
     /// アプリ起動中に Finder 等から外部コピーされた瞬間の検知に使用する。
     static func installedApplicationsBundleSnapshot() -> (url: URL, stamp: String)? {
         let fm = FileManager.default
-        let appFileName = (isAppBundle && !currentBundleURL.lastPathComponent.isEmpty)
+        let appFileName =
+            (isAppBundle && !currentBundleURL.lastPathComponent.isEmpty)
             ? currentBundleURL.lastPathComponent
             : "Veda.app"
         let candidates = [
@@ -194,15 +196,17 @@ enum AppInstallHelper {
                 .appendingPathComponent(appFileName, isDirectory: true),
             fm.homeDirectoryForCurrentUser
                 .appendingPathComponent("Applications", isDirectory: true)
-                .appendingPathComponent(appFileName, isDirectory: true)
+                .appendingPathComponent(appFileName, isDirectory: true),
         ]
 
         for bundleURL in candidates {
-            let executableURL = bundleURL
+            let executableURL =
+                bundleURL
                 .appendingPathComponent("Contents/MacOS/Veda", isDirectory: false)
             guard fm.isExecutableFile(atPath: executableURL.path),
-                  let attrs = try? fm.attributesOfItem(atPath: executableURL.path),
-                  let mtime = attrs[.modificationDate] as? Date else {
+                let attrs = try? fm.attributesOfItem(atPath: executableURL.path),
+                let mtime = attrs[.modificationDate] as? Date
+            else {
                 continue
             }
             let size = (attrs[.size] as? NSNumber)?.int64Value ?? 0
@@ -222,7 +226,7 @@ enum AppInstallHelper {
                 "-c",
                 "sleep 0.35 && open -n \"$1\"",
                 "veda-relaunch",
-                targetURL.path
+                targetURL.path,
             ]
         } else {
             let executablePath = CommandLine.arguments.first ?? targetURL.path
@@ -230,7 +234,7 @@ enum AppInstallHelper {
                 "-c",
                 "sleep 0.35 && \"$1\" &",
                 "veda-relaunch",
-                executablePath
+                executablePath,
             ]
         }
         try? process.run()
@@ -242,7 +246,8 @@ enum AppInstallHelper {
     }
 
     static func openScreenCaptureSettings() {
-        let primaryURL = URL(string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_ScreenCapture")
+        let primaryURL = URL(
+            string: "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_ScreenCapture")
         let fallbackURL = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")
 
         guard let primaryURL else { return }
