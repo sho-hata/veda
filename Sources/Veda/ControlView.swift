@@ -26,7 +26,9 @@ struct ControlView: View {
                 phase: settings.phase,
                 pomodoroState: settings.pomodoroState,
                 pomodoroFocusDuration: settings.pomodoroFocusDuration,
+                selectedNotchControl: settings.selectedNotchControl,
                 onToggle: {
+                    settings.selectedNotchControl = nil
                     if settings.phase == .active {
                         settings.deactivateTransAm()
                     } else {
@@ -34,6 +36,7 @@ struct ControlView: View {
                     }
                 },
                 onTogglePause: {
+                    settings.selectedNotchControl = nil
                     settings.togglePauseTransAm()
                 },
                 onComplete: {
@@ -82,6 +85,7 @@ struct ControlView: View {
                             )
                         }
                         .buttonStyle(.plain)
+                        .help("初期セットアップ / 権限設定 (⌘,)")
                         .padding(.top, 6)
                         .padding(.trailing, 12)
                     }

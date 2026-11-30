@@ -9,6 +9,7 @@ struct OnboardingView: View {
 
     @State private var installState: AppInstallHelper.InstallState = AppInstallHelper.currentInstallState()
     @State private var showInstallStep: Bool = !AppInstallHelper.currentInstallState().isInstalled
+    @State private var initialScreenCaptureReady: Bool
     @State private var isDropTargetedOnApplications: Bool = false
     @State private var isInstalling: Bool = false
     @State private var installErrorMessage: String?
@@ -17,8 +18,24 @@ struct OnboardingView: View {
         .stamp
     @State private var didCelebrateExternalInstall: Bool = false
 
+    init(settings: TransAmSettings, onContinue: @escaping () -> Void) {
+        self.settings = settings
+        self.onContinue = onContinue
+        _initialScreenCaptureReady = State(initialValue: settings.isScreenCaptureReady)
+    }
+
+    static func preferredWindowHeight(showInstallStep: Bool, isScreenCaptureReady: Bool) -> CGFloat {
+        if showInstallStep {
+            return 528
+        }
+        return isScreenCaptureReady ? 360 : 430
+    }
+
     private var windowHeight: CGFloat {
-        showInstallStep ? 354 : 256
+        Self.preferredWindowHeight(
+            showInstallStep: showInstallStep,
+            isScreenCaptureReady: initialScreenCaptureReady
+        )
     }
 
     @State private var dragDemo = DragDemoOverlayController()
@@ -29,6 +46,10 @@ struct OnboardingView: View {
 
     private var isAllReady: Bool {
         settings.isScreenCaptureReady && !installState.requiresInstallAttention
+    }
+
+    private var hasPendingInstallButton: Bool {
+        showInstallStep && !installState.isInstalled && AppInstallHelper.draggableAppURL != nil
     }
 
     private var accentGNEmerald: Color {
@@ -71,6 +92,7 @@ struct OnboardingView: View {
                         installRow
                     }
                     screenCaptureRow
+                    shortcutsRow
                 }
 
                 if let installErrorMessage {
@@ -186,6 +208,8 @@ struct OnboardingView: View {
                     }
                     .buttonStyle(.plain)
                     .disabled(isInstalling)
+                    .keyboardShortcut(!isAllReady && hasPendingInstallButton ? .defaultAction : nil)
+                    .help("Applications へインストール (Enter)")
                     .onDrop(of: [UTType.fileURL], isTargeted: $isDropTargetedOnApplications) { providers in
                         guard !providers.isEmpty else { return false }
                         performInstallToApplications()
@@ -248,6 +272,8 @@ struct OnboardingView: View {
                         }
                         .buttonStyle(.plain)
                         .disabled(settings.isRequestingScreenCapture)
+                        .keyboardShortcut(!isAllReady && !hasPendingInstallButton ? .defaultAction : nil)
+                        .help(hasPendingInstallButton ? "アクセスを許可" : "アクセスを許可 (Enter)")
 
                         Button {
                             AppInstallHelper.openScreenCaptureSettings()
@@ -311,6 +337,8 @@ struct OnboardingView: View {
                             .shadow(color: accentGNEmerald.opacity(0.28), radius: 8, y: 0)
                         }
                         .buttonStyle(.plain)
+                        .keyboardShortcut(!isAllReady && !hasPendingInstallButton ? .defaultAction : nil)
+                        .help(hasPendingInstallButton ? "システム設定を開く" : "システム設定を開く (Enter)")
 
                         if settings.hasRequestedScreenCaptureInSession {
                             Button {
@@ -338,6 +366,90 @@ struct OnboardingView: View {
         }
     }
 
+    // MARK: - Keyboard Shortcuts
+
+    private struct ShortcutEntry: Identifiable {
+        let id: String
+        let label: String
+        let keyGroups: [[String]]
+    }
+
+    private static let shortcutEntries: [ShortcutEntry] = [
+        ShortcutEntry(
+            id: "primary",
+            label: "トランザム起動 / 一時停止・再開",
+            keyGroups: [["Space"], ["Enter"]]
+        ),
+        ShortcutEntry(
+            id: "select",
+            label: "ボタン選択（トランザム起動中）",
+            keyGroups: [["←", "→"], ["Tab"]]
+        ),
+        ShortcutEntry(
+            id: "standby",
+            label: "スタンバイへ復帰",
+            keyGroups: [["Esc"]]
+        ),
+        ShortcutEntry(
+            id: "settings",
+            label: "設定を開く / 閉じる",
+            keyGroups: [["⌘,"], ["Esc"]]
+        ),
+    ]
+
+    private var shortcutsRow: some View {
+        rowContainer(
+            step: nil,
+            badgeSymbol: "keyboard",
+            title: "ショートカットキー",
+            isCompleted: false
+        ) {
+            VStack(spacing: 6) {
+                ForEach(Self.shortcutEntries) { entry in
+                    HStack(spacing: 8) {
+                        Text(entry.label)
+                            .font(.system(size: 11.5, weight: .regular))
+                            .foregroundStyle(.white.opacity(0.78))
+                            .lineLimit(1)
+
+                        Spacer(minLength: 8)
+
+                        HStack(spacing: 4) {
+                            ForEach(Array(entry.keyGroups.enumerated()), id: \.offset) { groupIndex, keys in
+                                if groupIndex > 0 {
+                                    Text("/")
+                                        .font(.system(size: 10, weight: .medium, design: .monospaced))
+                                        .foregroundStyle(.white.opacity(0.35))
+                                }
+                                HStack(spacing: 3) {
+                                    ForEach(keys, id: \.self) { key in
+                                        keyCapBadge(key)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func keyCapBadge(_ label: String) -> some View {
+        Text(label)
+            .font(.system(size: 10.5, weight: .semibold, design: .monospaced))
+            .foregroundStyle(accentGNMint.opacity(0.95))
+            .padding(.horizontal, 6)
+            .padding(.vertical, 2.5)
+            .background(
+                accentGNEmerald.opacity(0.11),
+                in: RoundedRectangle(cornerRadius: 5, style: .continuous)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    .strokeBorder(accentGNEmerald.opacity(0.32), lineWidth: 0.8)
+            )
+    }
+
     // MARK: - Footer
 
     private var footer: some View {
@@ -359,6 +471,8 @@ struct OnboardingView: View {
                     )
             }
             .buttonStyle(.plain)
+            .keyboardShortcut(isAllReady ? .defaultAction : nil)
+            .help(isAllReady ? "開始 (Enter / Esc)" : "あとで (Esc)")
         }
     }
 

@@ -39,6 +39,7 @@ struct TransAmConsoleView: View {
     let phase: TransAmSettings.ModePhase
     let pomodoroState: TransAmSettings.PomodoroState
     let pomodoroFocusDuration: TimeInterval
+    let selectedNotchControl: TransAmSettings.ActiveNotchControl?
     let onToggle: () -> Void
     let onTogglePause: () -> Void
     let onComplete: () -> Void
@@ -389,6 +390,8 @@ struct TransAmConsoleView: View {
                         isPaused: isPaused,
                         isPauseHovered: isPauseButtonHovered,
                         isStandbyHovered: isStandbyButtonHovered,
+                        isPauseSelected: selectedNotchControl == .pause,
+                        isStandbySelected: selectedNotchControl == .standby,
                         onPauseHoverChanged: { hovering in
                             isPauseButtonHovered = hovering
                             syncHandCursor()
@@ -733,7 +736,7 @@ struct TransAmConsoleView: View {
             // 3. スタンバイ時にホバーしたときだけの控えめな起動ガイド
             if phase == .standby && isHovering {
                 GeometryReader { geo in
-                    Text("▶ CLICK TO ACTIVATE TRANS-AM")
+                    Text("▶ CLICK / SPACE TO ACTIVATE TRANS-AM")
                         .font(.system(size: 8.5 * uiScale, weight: .bold, design: .monospaced))
                         .tracking(1.6 * uiScale)
                         .foregroundStyle(Color(red: 0.85, green: 1.0, blue: 0.72))
@@ -1873,7 +1876,11 @@ struct TransAmConsoleView: View {
             )
         }
     }
+}
 
+// MARK: - Geometry & Easing Helpers
+
+extension TransAmConsoleView {
     private func drawLeftTechAccents(
         ctx: GraphicsContext,
         size: CGSize,
@@ -1884,11 +1891,7 @@ struct TransAmConsoleView: View {
     ) {
         // 原作に合わせ左端の余計な装飾は置かず、左右2連台形と外周シアン/パープル弧でバランスを取る
     }
-}
 
-// MARK: - Geometry & Easing Helpers
-
-extension TransAmConsoleView {
     private func ellipsePoint(center: CGPoint, rx: CGFloat, ry: CGFloat, angle: Double) -> CGPoint {
         CGPoint(
             x: center.x + CGFloat(cos(angle)) * rx,

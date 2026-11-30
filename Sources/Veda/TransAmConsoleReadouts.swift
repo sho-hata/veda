@@ -6,6 +6,8 @@ struct ActiveNotchControls: View {
     let isPaused: Bool
     let isPauseHovered: Bool
     let isStandbyHovered: Bool
+    let isPauseSelected: Bool
+    let isStandbySelected: Bool
     let onPauseHoverChanged: (Bool) -> Void
     let onStandbyHoverChanged: (Bool) -> Void
     let onTogglePause: () -> Void
@@ -28,6 +30,7 @@ struct ActiveNotchControls: View {
                 NotchActionButtonStyle(
                     uiScale: uiScale,
                     isHovered: isPauseHovered,
+                    isSelected: isPauseSelected,
                     tone: isPaused ? .cyan : .magenta
                 )
             )
@@ -37,6 +40,8 @@ struct ActiveNotchControls: View {
             .onDisappear {
                 onPauseHoverChanged(false)
             }
+            .help(isPaused ? "再開 (Space / Enter)" : "一時停止 (Space / Enter)")
+            .accessibilityLabel(isPaused ? "トランザム再開" : "トランザム一時停止")
 
             Button(action: onStandby) {
                 Text("STANDBY")
@@ -49,6 +54,7 @@ struct ActiveNotchControls: View {
                 NotchActionButtonStyle(
                     uiScale: uiScale,
                     isHovered: isStandbyHovered,
+                    isSelected: isStandbySelected,
                     tone: .magenta
                 )
             )
@@ -58,6 +64,8 @@ struct ActiveNotchControls: View {
             .onDisappear {
                 onStandbyHoverChanged(false)
             }
+            .help("スタンバイへ復帰 (Esc)")
+            .accessibilityLabel("スタンバイへ復帰")
         }
     }
 }
@@ -70,10 +78,11 @@ private struct NotchActionButtonStyle: ButtonStyle {
 
     let uiScale: CGFloat
     let isHovered: Bool
+    let isSelected: Bool
     let tone: Tone
 
     func makeBody(configuration: Configuration) -> some View {
-        let isHighlighted = isHovered || configuration.isPressed
+        let isHighlighted = isHovered || isSelected || configuration.isPressed
         let accent: Color
         let bgColor: Color
         let shadowColor: Color
@@ -108,17 +117,25 @@ private struct NotchActionButtonStyle: ButtonStyle {
             .overlay(
                 Capsule()
                     .strokeBorder(
-                        accent.opacity(isHighlighted ? 0.95 : 0.56),
-                        lineWidth: (isHighlighted ? 1.05 : 0.9) * uiScale
+                        accent.opacity(isHighlighted ? 0.98 : 0.56),
+                        lineWidth: (isSelected ? 1.25 : (isHighlighted ? 1.05 : 0.9)) * uiScale
                     )
             )
+            .overlay {
+                if isSelected {
+                    Capsule()
+                        .stroke(accent.opacity(0.75), lineWidth: 0.85 * uiScale)
+                        .padding(-2.0 * uiScale)
+                }
+            }
             .shadow(
-                color: shadowColor.opacity(isHighlighted ? 0.62 : 0.32),
-                radius: (isHighlighted ? 8.0 : 5.5) * uiScale
+                color: shadowColor.opacity(isSelected ? 0.78 : (isHighlighted ? 0.62 : 0.32)),
+                radius: (isSelected ? 9.5 : (isHighlighted ? 8.0 : 5.5)) * uiScale
             )
             .contentShape(Capsule())
             .scaleEffect(configuration.isPressed ? 0.96 : 1.0)
             .animation(.easeOut(duration: 0.12), value: isHighlighted)
+            .animation(.easeOut(duration: 0.12), value: isSelected)
             .animation(.easeOut(duration: 0.08), value: configuration.isPressed)
     }
 }

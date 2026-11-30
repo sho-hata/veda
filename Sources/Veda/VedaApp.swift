@@ -21,6 +21,7 @@ final class VedaAppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidati
 
     private var mainWindow: NSWindow?
     private var onboardingWindow: NSWindow?
+    private var onboardingCloseObserver: NSObjectProtocol?
     private var wakeObserver: NSObjectProtocol?
 
     static func main() {
@@ -92,6 +93,10 @@ final class VedaAppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidati
             NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver)
             self.wakeObserver = nil
         }
+        if let onboardingCloseObserver {
+            NotificationCenter.default.removeObserver(onboardingCloseObserver)
+            self.onboardingCloseObserver = nil
+        }
         externalWindowTracker.stop()
         overlayManager.detach()
         missionControlMonitor.stop()
@@ -110,7 +115,7 @@ final class VedaAppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidati
         )
         let hostingView = NSHostingView(rootView: contentView)
 
-        let window = NSWindow(
+        let window = TransAmConsoleWindow(
             contentRect: NSRect(x: 0, y: 0, width: 900, height: 508),
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
             backing: .buffered,
@@ -125,6 +130,25 @@ final class VedaAppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidati
         window.collectionBehavior = [.moveToActiveSpace]
         window.backgroundColor = NSColor(calibratedRed: 0.008, green: 0.025, blue: 0.016, alpha: 1.0)
         window.contentView = hostingView
+        window.onKeyEvent = { [weak self] event in
+            guard let self,
+                let action = TransAmKeyboardRouter.resolve(
+                    event: event,
+                    phase: self.settings.phase,
+                    selectedNotchControl: self.settings.selectedNotchControl
+                )
+            else {
+                return false
+            }
+            TransAmKeyboardRouter.execute(
+                action,
+                on: self.settings,
+                onOpenSettings: { [weak self] in
+                    self?.presentOnboardingWindow()
+                }
+            )
+            return true
+        }
         return window
     }
 
@@ -155,9 +179,12 @@ final class VedaAppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidati
         let hostingView = NSHostingView(rootView: onboardingView)
 
         let showInstallStep = !AppInstallHelper.currentInstallState().isInstalled
-        let onboardingHeight: CGFloat = showInstallStep ? 354 : 256
+        let onboardingHeight = OnboardingView.preferredWindowHeight(
+            showInstallStep: showInstallStep,
+            isScreenCaptureReady: settings.isScreenCaptureReady
+        )
 
-        let window = NSWindow(
+        let window = VedaOnboardingWindow(
             contentRect: NSRect(x: 0, y: 0, width: 420, height: onboardingHeight),
             styleMask: [.titled, .closable, .fullSizeContentView],
             backing: .buffered,
@@ -172,17 +199,33 @@ final class VedaAppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidati
         window.isReleasedWhenClosed = false
         window.backgroundColor = NSColor(calibratedRed: 0.012, green: 0.042, blue: 0.028, alpha: 1.0)
         window.contentView = hostingView
+        window.onCancelKey = { [weak self] in
+            guard let self else { return }
+            self.settings.hasCompletedOnboarding = true
+            self.closeOnboardingWindow()
+        }
         window.center()
         window.makeKeyAndOrderFront(nil)
         NSApp.activate()
 
-        NotificationCenter.default.addObserver(
+        if let onboardingCloseObserver {
+            NotificationCenter.default.removeObserver(onboardingCloseObserver)
+            self.onboardingCloseObserver = nil
+        }
+
+        onboardingCloseObserver = NotificationCenter.default.addObserver(
             forName: NSWindow.willCloseNotification,
             object: window,
             queue: .main
         ) { [weak self] _ in
             MainActor.assumeIsolated {
-                self?.onboardingWindow = nil
+                guard let self else { return }
+                if let observer = self.onboardingCloseObserver {
+                    NotificationCenter.default.removeObserver(observer)
+                    self.onboardingCloseObserver = nil
+                }
+                self.onboardingWindow = nil
+                self.mainWindow?.makeKeyAndOrderFront(nil)
             }
         }
 
@@ -227,15 +270,117 @@ final class VedaAppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidati
         appMenu.addItem(screenCaptureItem)
         appMenu.addItem(.separator())
         appMenu.addItem(
+            withTitle: "Veda を隠す",
+            action: #selector(NSApplication.hide(_:)),
+            keyEquivalent: "h"
+        )
+        let hideOthersItem = NSMenuItem(
+            title: "ほかを隠す",
+            action: #selector(NSApplication.hideOtherApplications(_:)),
+            keyEquivalent: "h"
+        )
+        hideOthersItem.keyEquivalentModifierMask = [.command, .option]
+        appMenu.addItem(hideOthersItem)
+        appMenu.addItem(
+            withTitle: "すべてを表示",
+            action: #selector(NSApplication.unhideAllApplications(_:)),
+            keyEquivalent: ""
+        )
+        appMenu.addItem(.separator())
+        appMenu.addItem(
             withTitle: "Veda を終了",
             action: #selector(NSApplication.terminate(_:)),
             keyEquivalent: "q"
         )
         appMenuItem.submenu = appMenu
+
+        let transAmMenuItem = NSMenuItem()
+        mainMenu.addItem(transAmMenuItem)
+
+        let transAmMenu = NSMenu(title: "トランザム")
+        let primaryActionItem = NSMenuItem(
+            title: "トランザム起動",
+            action: #selector(performPrimaryTransAmAction(_:)),
+            keyEquivalent: " "
+        )
+        primaryActionItem.keyEquivalentModifierMask = []
+        primaryActionItem.target = self
+        transAmMenu.addItem(primaryActionItem)
+
+        let standbyItem = NSMenuItem(
+            title: "スタンバイへ復帰",
+            action: #selector(returnToStandbyMenu(_:)),
+            keyEquivalent: "\u{1b}"
+        )
+        standbyItem.keyEquivalentModifierMask = []
+        standbyItem.target = self
+        transAmMenu.addItem(standbyItem)
+        transAmMenuItem.submenu = transAmMenu
+
+        let windowMenuItem = NSMenuItem()
+        mainMenu.addItem(windowMenuItem)
+
+        let windowMenu = NSMenu(title: "ウィンドウ")
+        windowMenu.addItem(
+            withTitle: "閉じる",
+            action: #selector(NSWindow.performClose(_:)),
+            keyEquivalent: "w"
+        )
+        windowMenu.addItem(
+            withTitle: "しまう",
+            action: #selector(NSWindow.performMiniaturize(_:)),
+            keyEquivalent: "m"
+        )
+        windowMenu.addItem(
+            withTitle: "拡大/縮小",
+            action: #selector(NSWindow.performZoom(_:)),
+            keyEquivalent: ""
+        )
+        windowMenu.addItem(.separator())
+        windowMenu.addItem(
+            withTitle: "すべてを手前に移動",
+            action: #selector(NSApplication.arrangeInFront(_:)),
+            keyEquivalent: ""
+        )
+        windowMenuItem.submenu = windowMenu
+
         NSApp.mainMenu = mainMenu
+        NSApp.windowsMenu = windowMenu
+    }
+
+    @objc private func performPrimaryTransAmAction(_ sender: Any?) {
+        let isKeyEvent = NSApp.currentEvent?.type == .keyDown
+        if isKeyEvent, NSApp.currentEvent?.isARepeat == true {
+            return
+        }
+        guard mainWindow?.isKeyWindow == true else { return }
+
+        switch settings.phase {
+        case .standby:
+            settings.activateTransAm()
+        case .active:
+            if isKeyEvent, settings.selectedNotchControl == .standby {
+                settings.deactivateTransAm()
+            } else {
+                settings.togglePauseTransAm()
+            }
+        case .activating, .deactivating:
+            break
+        }
+    }
+
+    @objc private func returnToStandbyMenu(_ sender: Any?) {
+        if NSApp.currentEvent?.type == .keyDown, NSApp.currentEvent?.isARepeat == true {
+            return
+        }
+        guard mainWindow?.isKeyWindow == true, settings.phase == .active else { return }
+        settings.deactivateTransAm()
     }
 
     @objc private func openOnboardingMenu(_ sender: Any?) {
+        if NSApp.currentEvent?.type == .keyDown, NSApp.currentEvent?.isARepeat == true {
+            return
+        }
         presentOnboardingWindow()
     }
 
@@ -256,6 +401,22 @@ final class VedaAppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidati
     }
 
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        if menuItem.action == #selector(performPrimaryTransAmAction(_:)) {
+            switch settings.phase {
+            case .standby:
+                menuItem.title = "トランザム起動"
+                return mainWindow?.isKeyWindow == true
+            case .active:
+                menuItem.title = settings.isPaused ? "再開" : "一時停止"
+                return mainWindow?.isKeyWindow == true
+            case .activating, .deactivating:
+                menuItem.title = "トランザム起動"
+                return false
+            }
+        }
+        if menuItem.action == #selector(returnToStandbyMenu(_:)) {
+            return mainWindow?.isKeyWindow == true && settings.phase == .active
+        }
         if menuItem.action == #selector(requestScreenCapturePermission(_:)) {
             settings.refreshScreenCapturePermission()
             let ready = settings.isScreenCaptureReady

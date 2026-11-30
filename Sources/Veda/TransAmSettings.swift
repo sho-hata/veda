@@ -18,6 +18,11 @@ final class TransAmSettings {
         case deactivating(startedAt: Date, fromRemaining: TimeInterval)
     }
 
+    enum ActiveNotchControl: Equatable {
+        case pause
+        case standby
+    }
+
     enum PomodoroState: Equatable {
         case idle
         case focus(startedAt: Date, endsAt: Date)
@@ -63,10 +68,16 @@ final class TransAmSettings {
     /// 現在のトランザム状態（スタンバイ / 発動シークエンス中 / 稼働中）
     var phase: ModePhase = .standby {
         didSet {
+            if phase != .active {
+                selectedNotchControl = nil
+            }
             onVisualChange?()
             onTrackingStateChange?()
         }
     }
+
+    /// トランザム稼働中の下部ノッチボタンのキーボード選択状態（矢印キー / Tab で移動）
+    var selectedNotchControl: ActiveNotchControl?
 
     /// ポモドーロ計測状態（待機 / 25分トランザム集中 / 5分ノーマル休憩）
     private(set) var pomodoroState: PomodoroState = .idle
