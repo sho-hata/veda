@@ -7,10 +7,57 @@ import ScreenCaptureKit
 @MainActor
 @Observable
 final class TransAmSettings {
+    static let defaultPomodoroFocusDuration: TimeInterval = 25 * 60
+    static let defaultPomodoroBreakDuration: TimeInterval = 5 * 60
+    static let deactivationSequenceDuration: TimeInterval = 0.62
+
     enum ModePhase: Equatable {
         case standby
         case activating(startedAt: Date)
         case active
+        case deactivating(startedAt: Date, fromRemaining: TimeInterval)
+    }
+
+    enum PomodoroState: Equatable {
+        case idle
+        case focus(startedAt: Date, endsAt: Date)
+        case pausedFocus(remaining: TimeInterval)
+        case rest(startedAt: Date, endsAt: Date)
+
+        var endsAt: Date? {
+            switch self {
+            case .idle, .pausedFocus:
+                nil
+            case .focus(_, let endsAt), .rest(_, let endsAt):
+                endsAt
+            }
+        }
+
+        var isFocus: Bool {
+            if case .focus = self { return true }
+            return false
+        }
+
+        var isPaused: Bool {
+            if case .pausedFocus = self { return true }
+            return false
+        }
+
+        var isRest: Bool {
+            if case .rest = self { return true }
+            return false
+        }
+
+        func remainingTime(at now: Date) -> TimeInterval? {
+            switch self {
+            case .idle:
+                nil
+            case .pausedFocus(let remaining):
+                max(0.0, remaining)
+            case .focus(_, let endsAt), .rest(_, let endsAt):
+                max(0.0, endsAt.timeIntervalSince(now))
+            }
+        }
     }
 
     /// 現在のトランザム状態（スタンバイ / 発動シークエンス中 / 稼働中）
@@ -21,21 +68,52 @@ final class TransAmSettings {
         }
     }
 
-    /// 残像エフェクトが有効かどうか（稼働中のみ ON）
+    /// ポモドーロ計測状態（待機 / 25分トランザム集中 / 5分ノーマル休憩）
+    private(set) var pomodoroState: PomodoroState = .idle
+
+    /// ポモドーロの集中時間（デフォルト 25 分）
+    var pomodoroFocusDuration: TimeInterval = TransAmSettings.defaultPomodoroFocusDuration
+
+    /// ポモドーロの休憩時間（デフォルト 5 分）
+    var pomodoroBreakDuration: TimeInterval = TransAmSettings.defaultPomodoroBreakDuration
+
+    @ObservationIgnored
+    private nonisolated(unsafe) var pomodoroTimerTask: Task<Void, Never>?
+
+    deinit {
+        pomodoroTimerTask?.cancel()
+    }
+
+    /// 残像エフェクトが有効かどうか（トランザム稼働中かつ一時停止中でない場合のみ ON）
     var isEnabled: Bool {
-        get { phase == .active }
+        get { phase == .active && !isPaused }
         set {
             if newValue {
-                activateTransAm()
+                if isPaused {
+                    resumeTransAm()
+                } else {
+                    activateTransAm()
+                }
             } else {
                 deactivateTransAm()
             }
         }
     }
 
+    /// トランザム一時停止中かどうか
+    var isPaused: Bool {
+        phase == .active && pomodoroState.isPaused
+    }
+
     /// 発動シークエンス再生中かどうか
     var isActivating: Bool {
         if case .activating = phase { return true }
+        return false
+    }
+
+    /// 解除（スタンバイ復帰）シークエンス再生中かどうか
+    var isDeactivating: Bool {
+        if case .deactivating = phase { return true }
         return false
     }
 
@@ -128,18 +206,142 @@ final class TransAmSettings {
         externalSpawnIntervalMs / 1000.0
     }
 
-    func activateTransAm() {
+    func activateTransAm(now: Date = Date()) {
         guard phase == .standby else { return }
-        phase = .activating(startedAt: Date())
+        cancelPomodoroSchedule()
+        if pomodoroState != .idle {
+            pomodoroState = .idle
+        }
+        phase = .activating(startedAt: now)
     }
 
-    func finishActivationSequence() {
+    func finishActivationSequence(now: Date = Date()) {
         guard case .activating = phase else { return }
+        let focusDuration = max(0.0, pomodoroFocusDuration)
+        let endsAt = now.addingTimeInterval(focusDuration)
+        pomodoroState = .focus(startedAt: now, endsAt: endsAt)
         phase = .active
+        schedulePomodoroExpiration(for: endsAt, now: now)
     }
 
-    func deactivateTransAm() {
+    func pauseTransAm(now: Date = Date()) {
+        guard phase == .active, case .focus(_, let endsAt) = pomodoroState else { return }
+        let remaining = max(0.0, endsAt.timeIntervalSince(now))
+        if remaining <= 0.0 {
+            advancePomodoroIfNeeded(now: now)
+            return
+        }
+        cancelPomodoroSchedule()
+        pomodoroState = .pausedFocus(remaining: remaining)
+        onVisualChange?()
+        onTrackingStateChange?()
+    }
+
+    func resumeTransAm(now: Date = Date()) {
+        guard phase == .active, case .pausedFocus(let remaining) = pomodoroState else { return }
+        let clampedRemaining = max(0.0, remaining)
+        let endsAt = now.addingTimeInterval(clampedRemaining)
+        pomodoroState = .focus(startedAt: now, endsAt: endsAt)
+        schedulePomodoroExpiration(for: endsAt, now: now)
+        onVisualChange?()
+        onTrackingStateChange?()
+    }
+
+    func togglePauseTransAm(now: Date = Date()) {
+        if isPaused {
+            resumeTransAm(now: now)
+        } else {
+            pauseTransAm(now: now)
+        }
+    }
+
+    func deactivateTransAm(now: Date = Date()) {
+        let remaining = pomodoroState.remainingTime(at: now) ?? 0.0
+        cancelPomodoroSchedule()
+        pomodoroState = .idle
+
+        switch phase {
+        case .active:
+            phase = .deactivating(startedAt: now, fromRemaining: remaining)
+        case .activating:
+            phase = .standby
+        case .standby, .deactivating:
+            break
+        }
+    }
+
+    func finishDeactivationSequence() {
+        guard case .deactivating = phase else { return }
         phase = .standby
+    }
+
+    /// 残り時間が 0 に達していた場合、ポモドーロのフェーズ（25分集中 → 5分休憩 → 待機）を進める。
+    func advancePomodoroIfNeeded(now: Date = Date()) {
+        if case .deactivating(let startedAt, _) = phase,
+            now.timeIntervalSince(startedAt) >= Self.deactivationSequenceDuration
+        {
+            phase = .standby
+        }
+
+        switch pomodoroState {
+        case .idle, .pausedFocus:
+            return
+
+        case .focus(_, let focusEndsAt):
+            guard phase == .active, now >= focusEndsAt else { return }
+            let breakDuration = max(0.0, pomodoroBreakDuration)
+            let restEndsAt = focusEndsAt.addingTimeInterval(breakDuration)
+            if now >= restEndsAt {
+                cancelPomodoroSchedule()
+                pomodoroState = .idle
+                phase = .deactivating(startedAt: now, fromRemaining: 0.0)
+            } else {
+                pomodoroState = .rest(startedAt: focusEndsAt, endsAt: restEndsAt)
+                phase = .deactivating(startedAt: now, fromRemaining: 0.0)
+                schedulePomodoroExpiration(for: restEndsAt, now: now)
+            }
+
+        case .rest(_, let restEndsAt):
+            guard now >= restEndsAt else { return }
+            cancelPomodoroSchedule()
+            pomodoroState = .idle
+            onVisualChange?()
+        }
+    }
+
+    /// 残り秒数を `MM:SS.mm`（10ミリ秒単位・2桁）へ整形する
+    static func formatCountdown(_ remainingSeconds: TimeInterval) -> String {
+        let clamped = max(0.0, remainingSeconds)
+        let totalCentiseconds = Int((clamped * 100.0 + 1e-9).rounded(.down))
+        let minutes = totalCentiseconds / 6000
+        let seconds = (totalCentiseconds / 100) % 60
+        let centiseconds = totalCentiseconds % 100
+        return String(format: "%02d:%02d.%02d", minutes, seconds, centiseconds)
+    }
+
+    private func schedulePomodoroExpiration(for endsAt: Date, now: Date) {
+        cancelPomodoroSchedule()
+        let initialDelay = max(0.0, endsAt.timeIntervalSince(now))
+        pomodoroTimerTask = Task { @MainActor [weak self] in
+            var delay = initialDelay
+            while !Task.isCancelled {
+                if delay > 0 {
+                    try? await Task.sleep(for: .seconds(delay))
+                }
+                guard !Task.isCancelled, let self else { return }
+                let current = Date()
+                if current >= endsAt {
+                    self.advancePomodoroIfNeeded(now: current)
+                    return
+                }
+                delay = max(0.005, endsAt.timeIntervalSince(current))
+            }
+        }
+    }
+
+    private func cancelPomodoroSchedule() {
+        pomodoroTimerTask?.cancel()
+        pomodoroTimerTask = nil
     }
 
     func refreshScreenCapturePermission() {

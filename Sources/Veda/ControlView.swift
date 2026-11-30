@@ -5,7 +5,7 @@ struct ControlView: View {
     let onOpenSetup: () -> Void
 
     private var isTransAmLit: Bool {
-        settings.isEnabled || settings.isActivating
+        settings.phase == .active || settings.isActivating
     }
 
     private var accentColor: Color {
@@ -24,15 +24,26 @@ struct ControlView: View {
 
             TransAmConsoleView(
                 phase: settings.phase,
+                pomodoroState: settings.pomodoroState,
+                pomodoroFocusDuration: settings.pomodoroFocusDuration,
                 onToggle: {
-                    if settings.isEnabled {
+                    if settings.phase == .active {
                         settings.deactivateTransAm()
                     } else {
                         settings.activateTransAm()
                     }
                 },
+                onTogglePause: {
+                    settings.togglePauseTransAm()
+                },
                 onComplete: {
                     settings.finishActivationSequence()
+                },
+                onDeactivationComplete: {
+                    settings.finishDeactivationSequence()
+                },
+                onPomodoroExpire: {
+                    settings.advancePomodoroIfNeeded()
                 }
             )
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -102,11 +113,16 @@ struct ControlView: View {
 
             RoundedRectangle(cornerRadius: 12, style: .continuous)
                 .strokeBorder(
-                    accentColor.opacity(isTransAmLit ? 0.38 : 0.18),
+                    accentColor.opacity(isTransAmLit ? (settings.isPaused ? 0.24 : 0.38) : 0.18),
                     lineWidth: 1
                 )
                 .padding(1)
         }
-        .animation(.easeOut(duration: 0.16), value: settings.phase)
+        .animation(
+            settings.isDeactivating
+                ? .easeIn(duration: TransAmSettings.deactivationSequenceDuration)
+                : .easeOut(duration: 0.16),
+            value: settings.phase
+        )
     }
 }

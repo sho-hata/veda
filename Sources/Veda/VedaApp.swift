@@ -21,6 +21,7 @@ final class VedaAppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidati
 
     private var mainWindow: NSWindow?
     private var onboardingWindow: NSWindow?
+    private var wakeObserver: NSObjectProtocol?
 
     static func main() {
         let app = NSApplication.shared
@@ -56,6 +57,16 @@ final class VedaAppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidati
         overlayManager.attach(to: window)
         externalWindowTracker.syncRunningState()
 
+        wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.settings.advancePomodoroIfNeeded()
+            }
+        }
+
         if shouldShowOnboardingOnLaunch() {
             presentOnboardingWindow()
         }
@@ -71,11 +82,16 @@ final class VedaAppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidati
     }
 
     func applicationDidBecomeActive(_ notification: Notification) {
+        settings.advancePomodoroIfNeeded()
         settings.refreshScreenCapturePermission()
         settings.triggerAutoDirectCaptureAuthIfNeeded()
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        if let wakeObserver {
+            NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver)
+            self.wakeObserver = nil
+        }
         externalWindowTracker.stop()
         overlayManager.detach()
         missionControlMonitor.stop()
