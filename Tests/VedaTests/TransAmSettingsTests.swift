@@ -11,6 +11,7 @@ struct TransAmSettingsTests {
         #expect(!settings.isEnabled)
         #expect(!settings.isActivating)
         #expect(!settings.isDeactivating)
+        #expect(settings.selectedNotchControl == nil)
     }
 
     @Test func activationGoesThroughSequenceBeforeBecomingActive() {
@@ -19,11 +20,13 @@ struct TransAmSettingsTests {
         settings.activateTransAm()
         #expect(settings.isActivating)
         #expect(!settings.isEnabled)
+        #expect(settings.selectedNotchControl == nil)
 
         settings.finishActivationSequence()
         #expect(settings.phase == .active)
         #expect(settings.isEnabled)
         #expect(!settings.isActivating)
+        #expect(settings.selectedNotchControl == .pause)
     }
 
     @Test func deactivationGoesThroughReverseSequenceBeforeBecomingStandby() {
@@ -32,11 +35,13 @@ struct TransAmSettingsTests {
 
         settings.activateTransAm(now: t0)
         settings.finishActivationSequence(now: t0)
+        #expect(settings.selectedNotchControl == .pause)
 
         let deactivateAt = t0.addingTimeInterval(60)
         settings.deactivateTransAm(now: deactivateAt)
         #expect(settings.isDeactivating)
         #expect(!settings.isEnabled)
+        #expect(settings.selectedNotchControl == nil)
         #expect(settings.phase == .deactivating(startedAt: deactivateAt, fromRemaining: 24 * 60))
 
         // 解除シークエンス中の再起動・再解除は無視される
@@ -46,6 +51,7 @@ struct TransAmSettingsTests {
         settings.finishDeactivationSequence()
         #expect(settings.phase == .standby)
         #expect(!settings.isDeactivating)
+        #expect(settings.selectedNotchControl == nil)
     }
 
     @Test func activateIsIgnoredUnlessStandby() {

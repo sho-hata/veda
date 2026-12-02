@@ -40,6 +40,7 @@ struct TransAmConsoleView: View {
     let pomodoroState: TransAmSettings.PomodoroState
     let pomodoroFocusDuration: TimeInterval
     let selectedNotchControl: TransAmSettings.ActiveNotchControl?
+    let onSelectNotchControl: (TransAmSettings.ActiveNotchControl) -> Void
     let onToggle: () -> Void
     let onTogglePause: () -> Void
     let onComplete: () -> Void
@@ -390,8 +391,7 @@ struct TransAmConsoleView: View {
                         isPaused: isPaused,
                         isPauseHovered: isPauseButtonHovered,
                         isStandbyHovered: isStandbyButtonHovered,
-                        isPauseSelected: selectedNotchControl == .pause,
-                        isStandbySelected: selectedNotchControl == .standby,
+                        selectedControl: selectedNotchControl,
                         onPauseHoverChanged: { hovering in
                             isPauseButtonHovered = hovering
                             syncHandCursor()
@@ -399,6 +399,10 @@ struct TransAmConsoleView: View {
                         onStandbyHoverChanged: { hovering in
                             isStandbyButtonHovered = hovering
                             syncHandCursor()
+                        },
+                        onFocusControlChanged: { control in
+                            guard isActive else { return }
+                            onSelectNotchControl(control)
                         },
                         onTogglePause: {
                             guard isActive else { return }

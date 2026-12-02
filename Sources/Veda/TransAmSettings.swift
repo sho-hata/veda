@@ -68,7 +68,11 @@ final class TransAmSettings {
     /// 現在のトランザム状態（スタンバイ / 発動シークエンス中 / 稼働中）
     var phase: ModePhase = .standby {
         didSet {
-            if phase != .active {
+            if phase == .active {
+                if oldValue != .active {
+                    selectedNotchControl = .pause
+                }
+            } else {
                 selectedNotchControl = nil
             }
             onVisualChange?()

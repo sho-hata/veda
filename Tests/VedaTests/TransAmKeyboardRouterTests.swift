@@ -208,8 +208,9 @@ struct TransAmKeyboardRouterTests {
         )
 
         settings.activateTransAm()
-        settings.finishActivationSequence()
         #expect(settings.selectedNotchControl == nil)
+        settings.finishActivationSequence()
+        #expect(settings.selectedNotchControl == .pause)
 
         // → で STANDBY を選択し、← で PAUSE へ戻してから Enter で一時停止
         if let action = TransAmKeyboardRouter.resolve(

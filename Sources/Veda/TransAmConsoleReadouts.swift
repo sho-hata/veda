@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// トランザム稼働中に下部ノッチへ横並びで表示する一時停止／再開・スタンバイ復帰コントロール
@@ -6,12 +7,22 @@ struct ActiveNotchControls: View {
     let isPaused: Bool
     let isPauseHovered: Bool
     let isStandbyHovered: Bool
-    let isPauseSelected: Bool
-    let isStandbySelected: Bool
+    let selectedControl: TransAmSettings.ActiveNotchControl?
     let onPauseHoverChanged: (Bool) -> Void
     let onStandbyHoverChanged: (Bool) -> Void
+    let onFocusControlChanged: (TransAmSettings.ActiveNotchControl) -> Void
     let onTogglePause: () -> Void
     let onStandby: () -> Void
+
+    @FocusState private var focusedControl: TransAmSettings.ActiveNotchControl?
+
+    private var isPauseSelected: Bool {
+        selectedControl == .pause || focusedControl == .pause
+    }
+
+    private var isStandbySelected: Bool {
+        selectedControl == .standby || focusedControl == .standby
+    }
 
     var body: some View {
         HStack(spacing: 4.5 * uiScale) {
@@ -34,6 +45,9 @@ struct ActiveNotchControls: View {
                     tone: isPaused ? .cyan : .magenta
                 )
             )
+            .focusable()
+            .focused($focusedControl, equals: .pause)
+            .focusEffectDisabled()
             .onHover { hovering in
                 onPauseHoverChanged(hovering)
             }
@@ -58,6 +72,9 @@ struct ActiveNotchControls: View {
                     tone: .magenta
                 )
             )
+            .focusable()
+            .focused($focusedControl, equals: .standby)
+            .focusEffectDisabled()
             .onHover { hovering in
                 onStandbyHoverChanged(hovering)
             }
@@ -67,6 +84,30 @@ struct ActiveNotchControls: View {
             .help("スタンバイへ復帰 (Esc)")
             .accessibilityLabel("スタンバイへ復帰")
         }
+        .onAppear {
+            syncFocus(to: selectedControl)
+        }
+        .task(id: selectedControl) {
+            await Task.yield()
+            syncFocus(to: selectedControl)
+        }
+        .onChange(of: selectedControl) { _, newControl in
+            syncFocus(to: newControl)
+        }
+        .onChange(of: focusedControl) { _, newFocus in
+            if let newFocus, newFocus != selectedControl {
+                onFocusControlChanged(newFocus)
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didBecomeKeyNotification)) { notification in
+            guard notification.object is TransAmConsoleWindow else { return }
+            syncFocus(to: selectedControl)
+        }
+    }
+
+    private func syncFocus(to control: TransAmSettings.ActiveNotchControl?) {
+        guard focusedControl != control else { return }
+        focusedControl = control
     }
 }
 
@@ -90,47 +131,41 @@ private struct NotchActionButtonStyle: ButtonStyle {
         switch tone {
         case .magenta:
             accent = Color(red: 0.96, green: 0.34, blue: 0.74)
-            bgColor = Color(
-                red: isHighlighted ? 0.18 : 0.11,
-                green: isHighlighted ? 0.03 : 0.02,
-                blue: isHighlighted ? 0.24 : 0.16
-            )
+            bgColor =
+                isHighlighted
+                ? Color(red: 0.15, green: 0.028, blue: 0.20)
+                : Color(red: 0.09, green: 0.018, blue: 0.14)
             shadowColor = Color(red: 0.85, green: 0.16, blue: 0.62)
         case .cyan:
             accent = Color(red: 0.34, green: 0.94, blue: 0.96)
-            bgColor = Color(
-                red: isHighlighted ? 0.04 : 0.02,
-                green: isHighlighted ? 0.18 : 0.12,
-                blue: isHighlighted ? 0.24 : 0.18
-            )
+            bgColor =
+                isHighlighted
+                ? Color(red: 0.03, green: 0.16, blue: 0.21)
+                : Color(red: 0.018, green: 0.10, blue: 0.15)
             shadowColor = Color(red: 0.16, green: 0.82, blue: 0.86)
         }
 
+        let labelOpacity = isSelected ? 0.96 : (isHovered || configuration.isPressed ? 0.90 : 0.68)
+        let borderOpacity = isSelected ? 0.82 : (isHovered || configuration.isPressed ? 0.72 : 0.36)
+
         return configuration.label
-            .foregroundStyle(accent.opacity(isHighlighted ? 1.0 : 0.88))
+            .foregroundStyle(accent.opacity(labelOpacity))
             .padding(.horizontal, 6.0 * uiScale)
             .padding(.vertical, 3.4 * uiScale)
             .background(
-                bgColor.opacity(isHighlighted ? 0.94 : 0.86),
+                bgColor.opacity(isHighlighted ? 0.88 : 0.78),
                 in: Capsule()
             )
             .overlay(
                 Capsule()
                     .strokeBorder(
-                        accent.opacity(isHighlighted ? 0.98 : 0.56),
-                        lineWidth: (isSelected ? 1.25 : (isHighlighted ? 1.05 : 0.9)) * uiScale
+                        accent.opacity(borderOpacity),
+                        lineWidth: (isSelected ? 1.0 : (isHighlighted ? 0.95 : 0.8)) * uiScale
                     )
             )
-            .overlay {
-                if isSelected {
-                    Capsule()
-                        .stroke(accent.opacity(0.75), lineWidth: 0.85 * uiScale)
-                        .padding(-2.0 * uiScale)
-                }
-            }
             .shadow(
-                color: shadowColor.opacity(isSelected ? 0.78 : (isHighlighted ? 0.62 : 0.32)),
-                radius: (isSelected ? 9.5 : (isHighlighted ? 8.0 : 5.5)) * uiScale
+                color: shadowColor.opacity(isSelected ? 0.36 : (isHighlighted ? 0.30 : 0.14)),
+                radius: (isSelected ? 4.5 : (isHighlighted ? 4.0 : 3.0)) * uiScale
             )
             .contentShape(Capsule())
             .scaleEffect(configuration.isPressed ? 0.96 : 1.0)

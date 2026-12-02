@@ -27,6 +27,9 @@ struct ControlView: View {
                 pomodoroState: settings.pomodoroState,
                 pomodoroFocusDuration: settings.pomodoroFocusDuration,
                 selectedNotchControl: settings.selectedNotchControl,
+                onSelectNotchControl: { control in
+                    settings.selectedNotchControl = control
+                },
                 onToggle: {
                     settings.selectedNotchControl = nil
                     if settings.phase == .active {
@@ -36,7 +39,7 @@ struct ControlView: View {
                     }
                 },
                 onTogglePause: {
-                    settings.selectedNotchControl = nil
+                    settings.selectedNotchControl = .pause
                     settings.togglePauseTransAm()
                 },
                 onComplete: {
