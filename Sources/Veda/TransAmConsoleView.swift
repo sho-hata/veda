@@ -30,24 +30,47 @@ struct VisorScreenShape: Shape {
 
 /// ガンダム00 トランザム バイザーディスプレイ
 /// - スタンバイ（起動前）: 深緑背景＋緑/黄の同心円弧＋中央の緑色逆Aレティクル＆台形ラダー＋右端ミントアクア六角セル
-/// - 起動遷移（約 2.2 秒）: 蛇腹・回転なしで全体がその場でシームレスに色相転換＆同時発光。
+/// - 起動遷移（約 0.9 秒）: 蛇腹・回転なしで全体がその場でシームレスに色相転換＆同時発光。
 ///   中央の逆Aレティクルが青色へ変色しながらフェードアウトし、六角セルがアクア→深紫→マゼンタ紫へ変化、
-///   緑の外周弧がシアンへ変わりつつマゼンタのリング＆左右ウィングが一斉に浮かび上がり、「TRANS-AM / 99」が点灯する。
-/// - アクティブ（稼働中）: マゼンタ×シアン弧の TRANS-AM コンソール表示を維持（クリックでスタンバイへ復帰）
+///   緑の外周弧がシアンへ変わりつつマゼンタのリング＆左右ウィングが一斉に浮かび上がり、「TRANS-AM」とポモドーロタイマーが点灯する。
+/// - アクティブ（稼働中・25分）: マゼンタ×シアン弧の TRANS-AM コンソール表示と残り時間（MM:SS.mm）を維持（下部ノッチの PAUSE/RESUME と STANDBY で一時停止・復帰）
+/// - ノーマル休憩（5分）: 深緑スタンバイ表示へ戻り残り時間（MM:SS.mm）を表示（クリックでいつでも再発動可能）
 struct TransAmConsoleView: View {
     let phase: TransAmSettings.ModePhase
+    let pomodoroState: TransAmSettings.PomodoroState
+    let pomodoroFocusDuration: TimeInterval
+    let selectedNotchControl: TransAmSettings.ActiveNotchControl?
+    let onSelectNotchControl: (TransAmSettings.ActiveNotchControl) -> Void
     let onToggle: () -> Void
+    let onTogglePause: () -> Void
     let onComplete: () -> Void
+    let onDeactivationComplete: () -> Void
+    let onPomodoroExpire: () -> Void
 
     static let activationDuration: Double = 0.90
+    static let deactivationTimelineStart: Double = 0.58
+    static let deactivationDuration: Double = TransAmSettings.deactivationSequenceDuration
 
     @State private var isHovering: Bool = false
+    @State private var isPauseButtonHovered: Bool = false
+    @State private var isStandbyButtonHovered: Bool = false
     @State private var isPressed: Bool = false
     @State private var didPushHandCursor: Bool = false
     @State private var completedStartTime: Date?
+    @State private var completedDeactivationStartTime: Date?
+    @State private var handledExpirationEndTime: Date?
+
+    private var isStandby: Bool {
+        phase == .standby
+    }
 
     private var isActivating: Bool {
         if case .activating = phase { return true }
+        return false
+    }
+
+    private var isDeactivating: Bool {
+        if case .deactivating = phase { return true }
         return false
     }
 
@@ -55,20 +78,43 @@ struct TransAmConsoleView: View {
         phase == .active
     }
 
+    private var isPaused: Bool {
+        isActive && pomodoroState.isPaused
+    }
+
+    private var isPomodoroTicking: Bool {
+        pomodoroState.isFocus || pomodoroState.isRest
+    }
+
     var body: some View {
-        let interval = isActivating ? (1.0 / 60.0) : (1.0 / 30.0)
+        let interval = (isActivating || isDeactivating || isPomodoroTicking) ? (1.0 / 60.0) : (1.0 / 30.0)
 
         TimelineView(.animation(minimumInterval: interval)) { context in
             let now = context.date
             let visualState = computeVisualState(now: now)
 
             consoleBody(state: visualState)
-                .onChange(of: visualState.didComplete) { _, finished in
-                    guard finished, case .activating(let startedAt) = phase else { return }
-                    if completedStartTime != startedAt {
-                        completedStartTime = startedAt
-                        onComplete()
+                .onChange(of: visualState.didComplete, initial: true) { _, finished in
+                    guard finished else { return }
+                    switch phase {
+                    case .activating(let startedAt):
+                        if completedStartTime != startedAt {
+                            completedStartTime = startedAt
+                            onComplete()
+                        }
+                    case .deactivating(let startedAt, _):
+                        if completedDeactivationStartTime != startedAt {
+                            completedDeactivationStartTime = startedAt
+                            onDeactivationComplete()
+                        }
+                    case .standby, .active:
+                        break
                     }
+                }
+                .onChange(of: visualState.expiredPomodoroEndTime, initial: true) { _, expiredEnd in
+                    guard let expiredEnd, handledExpirationEndTime != expiredEnd else { return }
+                    handledExpirationEndTime = expiredEnd
+                    onPomodoroExpire()
                 }
         }
     }
@@ -80,6 +126,8 @@ struct TransAmConsoleView: View {
         let bgTransAmMix: Double
         /// 起動前ゲージ弧（緑・黄）の残存不透明度（1.0 -> 0.0）
         let standbyArcsOpacity: Double
+        /// スタンバイ両脇半円弧の上からのスライド展開進捗（0.0 = 上端へ収納, 1.0 = 定位置）
+        let standbySideSlide: Double
         /// 中央逆Aレティクル＆台形ラダーの残存不透明度（1.0 -> 0.0）
         let reticleOpacity: Double
         /// 中央逆Aレティクルの色相転換（0.0 = ネオングリーン, 1.0 = 青紫）
@@ -96,26 +144,41 @@ struct TransAmConsoleView: View {
         let wingSweepGlow: Double
         /// 右端3連六角セルの遷移（0.0 = ミントアクア, 0.5 = 濃ロイヤルパープル, 1.0 = マゼンタ紫）
         let hexPhase: Double
-        /// 中央「TRANS-AM / 99」の点灯不透明度・発光ブースト
+        /// 中央「TRANS-AM」の点灯不透明度・発光ブースト
         let titleOpacity: Double
         let titleGlowBoost: Double
         /// 上部「MODE/TASYS-05」の左→右スイープ表示進捗（0.0 -> 1.0）
         let modeRevealProgress: Double
         /// 連続脈動用の経過時間（秒）
         let ambientTime: Double
-        /// カウンター数値（00 〜 99）
-        let counterValue: Int
+        /// トランザム下部カウンター表示（MM:SS.mm）
+        let countdownText: String
+        /// ノーマル休憩中の残り時間表示（MM:SS.mm）
+        let restCountdownText: String?
         let didComplete: Bool
+        let expiredPomodoroEndTime: Date?
     }
 
     private func computeVisualState(now: Date) -> ConsoleVisualState {
         let ambient = now.timeIntervalSinceReferenceDate
+        let expiredPomodoroEndTime: Date? = {
+            guard let endsAt = pomodoroState.endsAt, now >= endsAt else { return nil }
+            return endsAt
+        }()
 
         switch phase {
         case .standby:
+            let restText: String? =
+                if case .rest(_, let endsAt) = pomodoroState {
+                    TransAmSettings.formatCountdown(endsAt.timeIntervalSince(now))
+                } else {
+                    nil
+                }
+
             return ConsoleVisualState(
                 bgTransAmMix: 0.0,
                 standbyArcsOpacity: 1.0,
+                standbySideSlide: 1.0,
                 reticleOpacity: 1.0,
                 reticleBlueShift: 0.0,
                 outerCyanShift: 0.0,
@@ -128,67 +191,43 @@ struct TransAmConsoleView: View {
                 titleGlowBoost: 0.0,
                 modeRevealProgress: 0.0,
                 ambientTime: ambient,
-                counterValue: 0,
-                didComplete: false
+                countdownText: TransAmSettings.formatCountdown(0),
+                restCountdownText: restText,
+                didComplete: false,
+                expiredPomodoroEndTime: expiredPomodoroEndTime
             )
 
         case .activating(let startedAt):
             let elapsed = max(0.0, now.timeIntervalSince(startedAt))
             let t = min(elapsed, Self.activationDuration)
+            return transitionVisualState(
+                at: t,
+                counterTarget: pomodoroFocusDuration,
+                isDeactivating: false,
+                ambient: ambient,
+                didComplete: elapsed >= Self.activationDuration,
+                expiredPomodoroEndTime: nil
+            )
 
-            // 0.00 - 0.16s: 背景が深緑 → 深紫バイオレットへキレよく即時切替
-            let bgTransAmMix = easeOutQuart(clamp(t / 0.16))
-
-            // 0.00 - 0.30s: 逆Aレティクルはその場で即座に緑 → 青へ切り替わり、0.16s〜0.30sでスパッと消える
-            let reticleBlueShift = easeOutQuart(clamp(t / 0.12))
-            let reticleOpacity = 1.0 - easeOutCubic(clamp((t - 0.16) / 0.14))
-
-            // 0.08 - 0.42s: 起動前の緑・黄弧がキビキビ退き、外周の緑が素早くシアンへ切替
-            let standbyArcsOpacity = 1.0 - easeOutCubic(clamp((t - 0.08) / 0.30))
-            let outerCyanShift = easeOutQuart(clamp((t - 0.16) / 0.30))
-
-            // 0.04 - 0.34s: マゼンタリングが全体一斉にキレよく立ち上がる
-            let magentaBloomOpacity = easeOutQuart(clamp((t - 0.04) / 0.28))
-            let magentaRadialScale = 0.93 + 0.07 * CGFloat(easeOutQuart(clamp((t - 0.04) / 0.26)))
-
-            // 0.14 - 0.36s: 完成形状のまま左右の2連台形ウィングが中央寄りから外側へ平行スライド（ズレる動き・変形なし）
-            let wingSweep = easeOutCubic(clamp((t - 0.14) / 0.22))
-            let wingSweepGlow = 0.0
-
-            // 右端3連角形: 0.0(アクア) → 0.5(濃パープル @ 0.20s) → 1.0(マゼンタ紫 @ 0.58s)
-            let hexPhase = easeOutCubic(clamp(t / 0.58))
-
-            // 0.22 - 0.36s: 逆Aの消滅と同時に「TRANS-AM」がスパッと点灯
-            // 0.22 - 0.52s: カウンター00→99高速上昇と同期して「MODE/TASYS-05」が左から順にシュッと表示
-            let titleOpacity = easeOutQuart(clamp((t - 0.22) / 0.14))
-            let titleGlowBoost = exp(-pow((t - 0.34) / 0.11, 2)) * 0.55
-            let counterP = easeOutCubic(clamp((t - 0.22) / 0.30))
-            let counterValue = Int((counterP * 99.0).rounded())
-            let modeRevealProgress = counterP
-
-            return ConsoleVisualState(
-                bgTransAmMix: bgTransAmMix,
-                standbyArcsOpacity: standbyArcsOpacity,
-                reticleOpacity: reticleOpacity,
-                reticleBlueShift: reticleBlueShift,
-                outerCyanShift: outerCyanShift,
-                magentaBloomOpacity: magentaBloomOpacity,
-                magentaRadialScale: magentaRadialScale,
-                wingSweep: wingSweep,
-                wingSweepGlow: wingSweepGlow,
-                hexPhase: hexPhase,
-                titleOpacity: titleOpacity,
-                titleGlowBoost: titleGlowBoost,
-                modeRevealProgress: modeRevealProgress,
-                ambientTime: ambient,
-                counterValue: counterValue,
-                didComplete: elapsed >= Self.activationDuration
+        case .deactivating(let startedAt, let fromRemaining):
+            let elapsed = max(0.0, now.timeIntervalSince(startedAt))
+            let progress = clamp(elapsed / Self.deactivationDuration)
+            let reverseT = Self.deactivationTimelineStart * (1.0 - progress)
+            return transitionVisualState(
+                at: reverseT,
+                counterTarget: fromRemaining,
+                isDeactivating: true,
+                ambient: ambient,
+                didComplete: elapsed >= Self.deactivationDuration,
+                expiredPomodoroEndTime: expiredPomodoroEndTime
             )
 
         case .active:
+            let remaining = pomodoroState.remainingTime(at: now) ?? pomodoroFocusDuration
             return ConsoleVisualState(
                 bgTransAmMix: 1.0,
                 standbyArcsOpacity: 0.0,
+                standbySideSlide: 0.0,
                 reticleOpacity: 0.0,
                 reticleBlueShift: 1.0,
                 outerCyanShift: 1.0,
@@ -201,10 +240,82 @@ struct TransAmConsoleView: View {
                 titleGlowBoost: 0.0,
                 modeRevealProgress: 1.0,
                 ambientTime: ambient,
-                counterValue: 99,
-                didComplete: false
+                countdownText: TransAmSettings.formatCountdown(remaining),
+                restCountdownText: nil,
+                didComplete: false,
+                expiredPomodoroEndTime: expiredPomodoroEndTime
             )
         }
+    }
+
+    private func transitionVisualState(
+        at t: Double,
+        counterTarget: TimeInterval,
+        isDeactivating: Bool,
+        ambient: Double,
+        didComplete: Bool,
+        expiredPomodoroEndTime: Date?
+    ) -> ConsoleVisualState {
+        // 0.00 - 0.16s: 背景が深緑 → 深紫バイオレットへキレよく即時切替（逆再生時は深紫 → 深緑）
+        let bgTransAmMix = easeOutQuart(clamp(t / 0.16))
+
+        // 0.00 - 0.30s: 逆Aレティクルはその場で即座に緑 → 青へ切り替わり、0.16s〜0.30sでスパッと消える（逆再生時は青で現れ緑へ復帰）
+        let reticleBlueShift = easeOutQuart(clamp(t / 0.12))
+        let reticleOpacity = 1.0 - easeOutCubic(clamp((t - 0.16) / 0.14))
+
+        // 起動時はその場でフェードアウト、スタンバイ復帰時は上から両脇へスライド展開
+        let standbyArcsOpacity: Double
+        let standbySideSlide: Double
+        if isDeactivating {
+            standbyArcsOpacity = easeOutCubic(clamp((0.40 - t) / 0.16))
+            standbySideSlide = easeInOutCubic(clamp((0.40 - t) / 0.40))
+        } else {
+            standbyArcsOpacity = 1.0 - easeOutCubic(clamp((t - 0.08) / 0.30))
+            standbySideSlide = 1.0
+        }
+        let outerCyanShift = easeOutQuart(clamp((t - 0.16) / 0.30))
+
+        // 0.04 - 0.34s: マゼンタリングが全体一斉にキレよく立ち上がる（逆再生時は収束しながら消灯）
+        let magentaBloomOpacity = easeOutQuart(clamp((t - 0.04) / 0.28))
+        let magentaRadialScale = 0.93 + 0.07 * CGFloat(easeOutQuart(clamp((t - 0.04) / 0.26)))
+
+        // 0.14 - 0.36s: 完成形状のまま左右の2連台形ウィングが中央寄りから外側へ平行スライド（逆再生時は中央へ収納）
+        let wingSweep = easeOutCubic(clamp((t - 0.14) / 0.22))
+        let wingSweepGlow = 0.0
+
+        // 右端3連角形: 0.0(アクア) → 0.5(濃パープル @ 0.20s) → 1.0(マゼンタ紫 @ 0.58s)
+        let hexPhase = easeOutCubic(clamp(t / 0.58))
+
+        // 0.22 - 0.36s: 逆Aの消滅と同時に「TRANS-AM」がスパッと点灯
+        // 0.22 - 0.52s: 起動時は 00:00.00→25:00.00 高速上昇、スタンバイ復帰時は停止時の残り時間を維持したまま消灯
+        let titleOpacity = easeOutQuart(clamp((t - 0.22) / 0.14))
+        let titleGlowBoost = exp(-pow((t - 0.34) / 0.11, 2)) * 0.55
+        let counterP = easeOutCubic(clamp((t - 0.22) / 0.30))
+        let countdownSeconds = isDeactivating ? counterTarget : (counterP * counterTarget)
+        let countdownText = TransAmSettings.formatCountdown(countdownSeconds)
+        let modeRevealProgress = counterP
+
+        return ConsoleVisualState(
+            bgTransAmMix: bgTransAmMix,
+            standbyArcsOpacity: standbyArcsOpacity,
+            standbySideSlide: standbySideSlide,
+            reticleOpacity: reticleOpacity,
+            reticleBlueShift: reticleBlueShift,
+            outerCyanShift: outerCyanShift,
+            magentaBloomOpacity: magentaBloomOpacity,
+            magentaRadialScale: magentaRadialScale,
+            wingSweep: wingSweep,
+            wingSweepGlow: wingSweepGlow,
+            hexPhase: hexPhase,
+            titleOpacity: titleOpacity,
+            titleGlowBoost: titleGlowBoost,
+            modeRevealProgress: modeRevealProgress,
+            ambientTime: ambient,
+            countdownText: countdownText,
+            restCountdownText: nil,
+            didComplete: didComplete,
+            expiredPomodoroEndTime: expiredPomodoroEndTime
+        )
     }
 
     // MARK: - Main Visor Display (No Gray Outer Frame, Full Responsive Scaling)
@@ -221,52 +332,106 @@ struct TransAmConsoleView: View {
             let w = geo.size.width
             let h = geo.size.height
             let uiScale = max(0.70, min(w / 480.0, h / 225.0))
+            let breath = 0.5 + 0.5 * sin(state.ambientTime * ((isActive && !isPaused) ? 3.0 : 1.6))
 
-            visorDisplayLayer(state: state, uiScale: uiScale)
-                .frame(width: w, height: h)
-                .clipShape(VisorScreenShape())
-                .shadow(
-                    color: glowTint.opacity(0.18 + state.bgTransAmMix * 0.24),
-                    radius: 14 * uiScale
-                )
-                .contentShape(VisorScreenShape())
-                .scaleEffect(isPressed ? 0.993 : 1.0)
-                .animation(.easeOut(duration: 0.12), value: isPressed)
-                .onHover { hovering in
-                    isHovering = hovering
-                    syncHandCursor()
-                }
-                .onChange(of: isActivating) { _, _ in
-                    syncHandCursor()
-                }
-                .onDisappear {
-                    if didPushHandCursor {
-                        NSCursor.pop()
-                        didPushHandCursor = false
+            ZStack {
+                visorDisplayLayer(state: state, uiScale: uiScale)
+                    .frame(width: w, height: h)
+                    .clipShape(VisorScreenShape())
+                    .shadow(
+                        color: glowTint.opacity(0.18 + state.bgTransAmMix * 0.24),
+                        radius: 14 * uiScale
+                    )
+                    .contentShape(VisorScreenShape())
+                    .scaleEffect(isPressed ? 0.993 : 1.0)
+                    .animation(.easeOut(duration: 0.12), value: isPressed)
+                    .onHover { hovering in
+                        isHovering = hovering
+                        syncHandCursor()
                     }
-                }
-                .gesture(
-                    DragGesture(minimumDistance: 0)
-                        .onChanged { value in
-                            guard !isActivating else { return }
-                            let dist = hypot(value.translation.width, value.translation.height)
-                            isPressed = dist < 14
-                        }
-                        .onEnded { value in
-                            let wasPressed = isPressed
+                    .onChange(of: phase) { _, _ in
+                        if !isStandby {
                             isPressed = false
-                            guard !isActivating, wasPressed else { return }
-                            let dist = hypot(value.translation.width, value.translation.height)
-                            if dist < 14 {
-                                onToggle()
-                            }
                         }
-                )
+                        if !isActive {
+                            isPauseButtonHovered = false
+                            isStandbyButtonHovered = false
+                        }
+                        syncHandCursor()
+                    }
+                    .onDisappear {
+                        if didPushHandCursor {
+                            NSCursor.pop()
+                            didPushHandCursor = false
+                        }
+                    }
+                    .gesture(
+                        DragGesture(minimumDistance: 0)
+                            .onChanged { value in
+                                guard isStandby else { return }
+                                let dist = hypot(value.translation.width, value.translation.height)
+                                isPressed = dist < 14
+                            }
+                            .onEnded { value in
+                                let wasPressed = isPressed
+                                isPressed = false
+                                guard isStandby, wasPressed else { return }
+                                let dist = hypot(value.translation.width, value.translation.height)
+                                if dist < 14 {
+                                    onToggle()
+                                }
+                            },
+                        isEnabled: isStandby
+                    )
+
+                // 下部中央ノッチ領域（バイザー本体と重ならないサブコンソール枠）
+                if phase == .active {
+                    ActiveNotchControls(
+                        uiScale: uiScale,
+                        isPaused: isPaused,
+                        isPauseHovered: isPauseButtonHovered,
+                        isStandbyHovered: isStandbyButtonHovered,
+                        selectedControl: selectedNotchControl,
+                        onPauseHoverChanged: { hovering in
+                            isPauseButtonHovered = hovering
+                            syncHandCursor()
+                        },
+                        onStandbyHoverChanged: { hovering in
+                            isStandbyButtonHovered = hovering
+                            syncHandCursor()
+                        },
+                        onFocusControlChanged: { control in
+                            guard isActive else { return }
+                            onSelectNotchControl(control)
+                        },
+                        onTogglePause: {
+                            guard isActive else { return }
+                            onTogglePause()
+                        },
+                        onStandby: {
+                            guard isActive else { return }
+                            onToggle()
+                        }
+                    )
+                    .position(x: w * 0.50, y: h * 0.905)
+                    .transition(.opacity)
+                } else if phase == .standby, let restCountdownText = state.restCountdownText {
+                    StandbyRestReadout(
+                        countdownText: restCountdownText,
+                        breath: breath,
+                        uiScale: uiScale
+                    )
+                    .position(x: w * 0.50, y: h * 0.895)
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
+                }
+            }
         }
     }
 
     private func syncHandCursor() {
-        let shouldShowHand = isHovering && !isActivating
+        let shouldShowHand =
+            (isStandby && isHovering) || (isActive && (isPauseButtonHovered || isStandbyButtonHovered))
         if shouldShowHand && !didPushHandCursor {
             NSCursor.pointingHand.push()
             didPushHandCursor = true
@@ -280,7 +445,7 @@ struct TransAmConsoleView: View {
 
     private func visorDisplayLayer(state: ConsoleVisualState, uiScale: CGFloat) -> some View {
         let bgMix = state.bgTransAmMix
-        let breath = 0.5 + 0.5 * sin(state.ambientTime * (isActive ? 3.0 : 1.8))
+        let breath = 0.5 + 0.5 * sin(state.ambientTime * ((isActive && !isPaused) ? 3.0 : 1.6))
 
         // トランザム側パレット（白飛びせず、ほどよい発光感と深みを両立したトーン）
         let ringCoreColor = Color(red: 0.90, green: 0.16, blue: 0.62)
@@ -339,7 +504,7 @@ struct TransAmConsoleView: View {
                     )
                 )
 
-                // 1b. 起動前の緑・黄同心円ゲージ弧（その場に留まりつつ穏やかに退く）
+                // 1b. 起動前の緑・黄同心円ゲージ弧（起動時はその場でフェードアウト／スタンバイ復帰時は上からスライド展開）
                 if state.standbyArcsOpacity > 0.005 {
                     drawStandbyOuterArcs(
                         ctx: ctx,
@@ -349,6 +514,7 @@ struct TransAmConsoleView: View {
                         outerRx: outerRx,
                         outerRy: outerRy,
                         opacity: state.standbyArcsOpacity,
+                        sideSlide: state.standbySideSlide,
                         outerCyanShift: state.outerCyanShift,
                         breath: breath,
                         uiScale: uiScale
@@ -531,10 +697,14 @@ struct TransAmConsoleView: View {
                     let centerY = geo.size.height * 0.504
 
                     VStack(spacing: 3.5 * uiScale) {
-                        Text("MODE/TASYS-05")
+                        Text(isPaused ? "MODE/TASYS-05 · PAUSED" : "MODE/TASYS-05")
                             .font(.system(size: 6.6 * uiScale, weight: .semibold, design: .monospaced))
                             .tracking(1.4 * uiScale)
-                            .foregroundStyle(textPinkColor.opacity(0.80))
+                            .foregroundStyle(
+                                isPaused
+                                    ? Color(red: 0.34, green: 0.92, blue: 0.94).opacity(0.92)
+                                    : textPinkColor.opacity(0.80)
+                            )
                             .mask {
                                 leftToRightRevealMask(progress: state.modeRevealProgress)
                             }
@@ -559,6 +729,7 @@ struct TransAmConsoleView: View {
                             breath: breath,
                             uiScale: uiScale
                         )
+                        .opacity(isPaused ? (0.64 + 0.36 * breath) : 1.0)
                     }
                     .opacity(state.titleOpacity)
                     .position(x: centerX, y: centerY)
@@ -569,7 +740,7 @@ struct TransAmConsoleView: View {
             // 3. スタンバイ時にホバーしたときだけの控えめな起動ガイド
             if phase == .standby && isHovering {
                 GeometryReader { geo in
-                    Text("▶ CLICK TO ACTIVATE TRANS-AM")
+                    Text("▶ CLICK / SPACE TO ACTIVATE TRANS-AM")
                         .font(.system(size: 8.5 * uiScale, weight: .bold, design: .monospaced))
                         .tracking(1.6 * uiScale)
                         .foregroundStyle(Color(red: 0.85, green: 1.0, blue: 0.72))
@@ -591,8 +762,8 @@ struct TransAmConsoleView: View {
                 .transition(.opacity)
             }
 
-            // 4. ホバー時の微かな光学ハイライト
-            if isHovering && !isActivating {
+            // 4. スタンバイ時のホバー光学ハイライト
+            if isHovering && isStandby {
                 Color.white
                     .opacity(0.025)
                     .allowsHitTesting(false)
@@ -635,34 +806,26 @@ struct TransAmConsoleView: View {
         breath: Double,
         uiScale: CGFloat
     ) -> some View {
-        if phase == .active && isHovering {
-            Text("CLICK TO STANDBY")
-                .font(.system(size: 8.2 * uiScale, weight: .bold, design: .monospaced))
-                .tracking(1.5 * uiScale)
-                .foregroundStyle(ringHighlight.opacity(0.92))
-                .padding(.top, 1.5 * uiScale)
-        } else {
-            HStack(spacing: 8 * uiScale) {
-                Rectangle()
-                    .fill(ringHot.opacity(0.38))
-                    .frame(width: 28 * uiScale, height: max(1.0, 1.1 * uiScale))
-                MechaVectorText(
-                    text: String(format: "%02d", state.counterValue),
-                    charWidth: 6.8 * uiScale,
-                    charHeight: 9.4 * uiScale,
-                    spacing: 3.0 * uiScale,
-                    strokeWidth: 1.45 * uiScale,
-                    coreColor: ringHot,
-                    highlightColor: ringHighlight,
-                    glowColor: ringCore,
-                    glowRadius: (4.5 + CGFloat(breath) * 1.5) * uiScale
-                )
-                Rectangle()
-                    .fill(ringHot.opacity(0.38))
-                    .frame(width: 28 * uiScale, height: max(1.0, 1.1 * uiScale))
-            }
-            .padding(.top, 1.0 * uiScale)
+        HStack(spacing: 6 * uiScale) {
+            Rectangle()
+                .fill(ringHot.opacity(0.38))
+                .frame(width: 16 * uiScale, height: max(1.0, 1.1 * uiScale))
+            MechaVectorText(
+                text: state.countdownText,
+                charWidth: 6.2 * uiScale,
+                charHeight: 9.0 * uiScale,
+                spacing: 2.4 * uiScale,
+                strokeWidth: 1.40 * uiScale,
+                coreColor: ringHot,
+                highlightColor: ringHighlight,
+                glowColor: ringCore,
+                glowRadius: (4.5 + CGFloat(breath) * 1.5) * uiScale
+            )
+            Rectangle()
+                .fill(ringHot.opacity(0.38))
+                .frame(width: 16 * uiScale, height: max(1.0, 1.1 * uiScale))
         }
+        .padding(.top, 1.0 * uiScale)
     }
 
     // MARK: - Standby Outer Arcs (Green / Yellow / Upper-Right Aqua)
@@ -675,6 +838,7 @@ struct TransAmConsoleView: View {
         outerRx: CGFloat,
         outerRy: CGFloat,
         opacity: Double,
+        sideSlide: Double,
         outerCyanShift: Double,
         breath: Double,
         uiScale: CGFloat
@@ -690,6 +854,36 @@ struct TransAmConsoleView: View {
         let darkGreenLine = Color(red: 0.03, green: 0.20, blue: 0.05)
         let pulse = 0.93 + 0.07 * breath
 
+        let slide = clamp(sideSlide)
+        let leftShift = (1.0 - slide) * 120.0
+        let rightShift = -(1.0 - slide) * 120.0
+
+        func shiftedArc(
+            innerScale: CGFloat,
+            useInnerBase: Bool = false,
+            outerScale: CGFloat,
+            startDeg: Double,
+            endDeg: Double,
+            shiftDeg: Double,
+            clipMin: Double,
+            clipMax: Double
+        ) -> Path? {
+            let cs = max(clipMin, startDeg + shiftDeg)
+            let ce = min(clipMax, endDeg + shiftDeg)
+            guard ce - cs > 0.2 else { return nil }
+            let iRx = (useInnerBase ? innerRx : outerRx) * innerScale
+            let iRy = (useInnerBase ? innerRy : outerRy) * innerScale
+            return ellipticalAnnulusSegment(
+                center: center,
+                innerRx: iRx,
+                innerRy: iRy,
+                outerRx: outerRx * outerScale,
+                outerRy: outerRy * outerScale,
+                startDeg: cs,
+                endDeg: ce
+            )
+        }
+
         let topBand = ellipticalAnnulusSegment(
             center: center,
             innerRx: outerRx * 0.80,
@@ -699,107 +893,67 @@ struct TransAmConsoleView: View {
             startDeg: -132,
             endDeg: -48
         )
-        let leftMainUpper = ellipticalAnnulusSegment(
-            center: center,
-            innerRx: innerRx * 1.02,
-            innerRy: innerRy * 1.02,
-            outerRx: outerRx * 1.15,
-            outerRy: outerRy * 1.15,
-            startDeg: 152,
-            endDeg: 222
+        let leftMainUpper = shiftedArc(
+            innerScale: 1.02, useInnerBase: true, outerScale: 1.15,
+            startDeg: 152, endDeg: 222, shiftDeg: leftShift, clipMin: 108, clipMax: 228
         )
-        let leftMainLower = ellipticalAnnulusSegment(
-            center: center,
-            innerRx: innerRx * 1.02,
-            innerRy: innerRy * 1.02,
-            outerRx: outerRx * 1.15,
-            outerRy: outerRy * 1.15,
-            startDeg: 108,
-            endDeg: 152
+        let leftMainLower = shiftedArc(
+            innerScale: 1.02, useInnerBase: true, outerScale: 1.15,
+            startDeg: 108, endDeg: 152, shiftDeg: leftShift, clipMin: 108, clipMax: 228
         )
-        let rightMainUpper = ellipticalAnnulusSegment(
-            center: center,
-            innerRx: innerRx * 1.02,
-            innerRy: innerRy * 1.02,
-            outerRx: outerRx * 1.15,
-            outerRy: outerRy * 1.15,
-            startDeg: -42,
-            endDeg: 28
+        let rightMainUpper = shiftedArc(
+            innerScale: 1.02, useInnerBase: true, outerScale: 1.15,
+            startDeg: -42, endDeg: 28, shiftDeg: rightShift, clipMin: -48, clipMax: 72
         )
-        let rightMainLower = ellipticalAnnulusSegment(
-            center: center,
-            innerRx: innerRx * 1.02,
-            innerRy: innerRy * 1.02,
-            outerRx: outerRx * 1.15,
-            outerRy: outerRy * 1.15,
-            startDeg: 28,
-            endDeg: 72
+        let rightMainLower = shiftedArc(
+            innerScale: 1.02, useInnerBase: true, outerScale: 1.15,
+            startDeg: 28, endDeg: 72, shiftDeg: rightShift, clipMin: -48, clipMax: 72
         )
 
-        let rightOuterGreen = ellipticalAnnulusSegment(
-            center: center,
-            innerRx: outerRx * 1.17,
-            innerRy: outerRy * 1.17,
-            outerRx: outerRx * 1.29,
-            outerRy: outerRy * 1.29,
-            startDeg: -22,
-            endDeg: 58
+        let rightOuterGreen = shiftedArc(
+            innerScale: 1.17, outerScale: 1.29,
+            startDeg: -22, endDeg: 58, shiftDeg: rightShift, clipMin: -48, clipMax: 72
         )
-        let rightOuterYellow = ellipticalAnnulusSegment(
-            center: center,
-            innerRx: outerRx * 1.17,
-            innerRy: outerRy * 1.17,
-            outerRx: outerRx * 1.29,
-            outerRy: outerRy * 1.29,
-            startDeg: -48,
-            endDeg: -22
+        let rightOuterYellow = shiftedArc(
+            innerScale: 1.17, outerScale: 1.29,
+            startDeg: -48, endDeg: -22, shiftDeg: rightShift, clipMin: -48, clipMax: 72
         )
-        let leftOuterGreen = ellipticalAnnulusSegment(
-            center: center,
-            innerRx: outerRx * 1.17,
-            innerRy: outerRy * 1.17,
-            outerRx: outerRx * 1.29,
-            outerRy: outerRy * 1.29,
-            startDeg: 122,
-            endDeg: 202
+        let leftOuterGreen = shiftedArc(
+            innerScale: 1.17, outerScale: 1.29,
+            startDeg: 122, endDeg: 202, shiftDeg: leftShift, clipMin: 108, clipMax: 228
         )
-        let leftOuterYellow = ellipticalAnnulusSegment(
-            center: center,
-            innerRx: outerRx * 1.17,
-            innerRy: outerRy * 1.17,
-            outerRx: outerRx * 1.29,
-            outerRy: outerRy * 1.29,
-            startDeg: 202,
-            endDeg: 228
+        let leftOuterYellow = shiftedArc(
+            innerScale: 1.17, outerScale: 1.29,
+            startDeg: 202, endDeg: 228, shiftDeg: leftShift, clipMin: 108, clipMax: 228
         )
 
-        let upperRightAquaBlock = ellipticalAnnulusSegment(
-            center: center,
-            innerRx: outerRx * 1.33,
-            innerRy: outerRy * 1.33,
-            outerRx: outerRx * 1.48,
-            outerRy: outerRy * 1.48,
-            startDeg: -44,
-            endDeg: -10
+        let upperRightAquaBlock = shiftedArc(
+            innerScale: 1.33, outerScale: 1.48,
+            startDeg: -44, endDeg: -10, shiftDeg: rightShift, clipMin: -48, clipMax: 72
         )
-        let upperLeftAquaAccent = ellipticalAnnulusSegment(
-            center: center,
-            innerRx: outerRx * 1.33,
-            innerRy: outerRy * 1.33,
-            outerRx: outerRx * 1.43,
-            outerRy: outerRy * 1.43,
-            startDeg: 192,
-            endDeg: 222
+        let upperLeftAquaAccent = shiftedArc(
+            innerScale: 1.33, outerScale: 1.43,
+            startDeg: 192, endDeg: 222, shiftDeg: leftShift, clipMin: 108, clipMax: 228
         )
 
         ctx.drawLayer { layerCtx in
             layerCtx.addFilter(.blur(radius: 9.0 * uiScale))
             layerCtx.fill(topBand, with: .color(lemonYellow.opacity(0.50 * opacity * pulse)))
-            layerCtx.fill(leftMainUpper, with: .color(limeGreen.opacity(0.60 * opacity * pulse)))
-            layerCtx.fill(rightMainUpper, with: .color(limeGreen.opacity(0.60 * opacity * pulse)))
-            layerCtx.fill(leftMainLower, with: .color(lemonYellow.opacity(0.54 * opacity * pulse)))
-            layerCtx.fill(rightMainLower, with: .color(lemonYellow.opacity(0.54 * opacity * pulse)))
-            layerCtx.fill(upperRightAquaBlock, with: .color(aquaToPurple.opacity(0.50 * opacity)))
+            if let leftMainUpper {
+                layerCtx.fill(leftMainUpper, with: .color(limeGreen.opacity(0.60 * opacity * pulse)))
+            }
+            if let rightMainUpper {
+                layerCtx.fill(rightMainUpper, with: .color(limeGreen.opacity(0.60 * opacity * pulse)))
+            }
+            if let leftMainLower {
+                layerCtx.fill(leftMainLower, with: .color(lemonYellow.opacity(0.54 * opacity * pulse)))
+            }
+            if let rightMainLower {
+                layerCtx.fill(rightMainLower, with: .color(lemonYellow.opacity(0.54 * opacity * pulse)))
+            }
+            if let upperRightAquaBlock {
+                layerCtx.fill(upperRightAquaBlock, with: .color(aquaToPurple.opacity(0.50 * opacity)))
+            }
         }
 
         ctx.fill(
@@ -815,66 +969,105 @@ struct TransAmConsoleView: View {
             )
         )
 
-        ctx.fill(
-            leftMainUpper,
-            with: .linearGradient(
-                Gradient(colors: [
-                    limeGreen.opacity(0.92 * opacity),
-                    brightGreen.opacity(0.88 * opacity),
-                ]),
-                startPoint: CGPoint(x: center.x - outerRx, y: center.y - outerRy * 0.5),
-                endPoint: CGPoint(x: center.x - innerRx, y: center.y + outerRy * 0.3)
-            )
-        )
-        ctx.fill(
-            leftMainLower,
-            with: .linearGradient(
-                Gradient(colors: [
-                    brightGreen.opacity(0.90 * opacity),
-                    lemonYellow.opacity(0.95 * opacity),
-                ]),
-                startPoint: CGPoint(x: center.x - outerRx * 0.9, y: center.y + outerRy * 0.2),
-                endPoint: CGPoint(x: center.x - innerRx * 0.4, y: center.y + outerRy * 0.95)
-            )
-        )
-        ctx.fill(
-            rightMainUpper,
-            with: .linearGradient(
-                Gradient(colors: [
-                    brightGreen.opacity(0.88 * opacity),
-                    limeGreen.opacity(0.92 * opacity),
-                ]),
-                startPoint: CGPoint(x: center.x + innerRx, y: center.y - outerRy * 0.5),
-                endPoint: CGPoint(x: center.x + outerRx, y: center.y + outerRy * 0.3)
-            )
-        )
-        ctx.fill(
-            rightMainLower,
-            with: .linearGradient(
-                Gradient(colors: [
-                    brightGreen.opacity(0.90 * opacity),
-                    lemonYellow.opacity(0.95 * opacity),
-                ]),
-                startPoint: CGPoint(x: center.x + outerRx * 0.9, y: center.y + outerRy * 0.2),
-                endPoint: CGPoint(x: center.x + innerRx * 0.4, y: center.y + outerRy * 0.95)
-            )
-        )
+        let lowerGradRx = (innerRx * 1.02 + outerRx * 1.15) * 0.5
+        let lowerGradRy = (innerRy * 1.02 + outerRy * 1.15) * 0.5
 
-        ctx.fill(rightOuterGreen, with: .color(limeGreen.opacity(0.86 * opacity)))
-        ctx.fill(rightOuterYellow, with: .color(lemonYellow.opacity(0.92 * opacity)))
-        ctx.fill(leftOuterGreen, with: .color(limeGreen.opacity(0.86 * opacity)))
-        ctx.fill(leftOuterYellow, with: .color(lemonYellow.opacity(0.92 * opacity)))
+        if let leftMainUpper {
+            ctx.fill(
+                leftMainUpper,
+                with: .linearGradient(
+                    Gradient(colors: [
+                        limeGreen.opacity(0.92 * opacity),
+                        brightGreen.opacity(0.88 * opacity),
+                    ]),
+                    startPoint: CGPoint(x: center.x - outerRx, y: center.y - outerRy * 0.5),
+                    endPoint: CGPoint(x: center.x - innerRx, y: center.y + outerRy * 0.3)
+                )
+            )
+        }
+        if let leftMainLower {
+            ctx.fill(
+                leftMainLower,
+                with: .linearGradient(
+                    Gradient(colors: [
+                        brightGreen.opacity(0.90 * opacity),
+                        lemonYellow.opacity(0.95 * opacity),
+                    ]),
+                    startPoint: ellipsePoint(
+                        center: center, rx: lowerGradRx, ry: lowerGradRy, angle: (152.0 + leftShift) * .pi / 180.0),
+                    endPoint: ellipsePoint(
+                        center: center, rx: lowerGradRx, ry: lowerGradRy, angle: (108.0 + leftShift) * .pi / 180.0)
+                )
+            )
+        }
+        if let rightMainUpper {
+            ctx.fill(
+                rightMainUpper,
+                with: .linearGradient(
+                    Gradient(colors: [
+                        brightGreen.opacity(0.88 * opacity),
+                        limeGreen.opacity(0.92 * opacity),
+                    ]),
+                    startPoint: CGPoint(x: center.x + innerRx, y: center.y - outerRy * 0.5),
+                    endPoint: CGPoint(x: center.x + outerRx, y: center.y + outerRy * 0.3)
+                )
+            )
+        }
+        if let rightMainLower {
+            ctx.fill(
+                rightMainLower,
+                with: .linearGradient(
+                    Gradient(colors: [
+                        brightGreen.opacity(0.90 * opacity),
+                        lemonYellow.opacity(0.95 * opacity),
+                    ]),
+                    startPoint: ellipsePoint(
+                        center: center, rx: lowerGradRx, ry: lowerGradRy, angle: (28.0 + rightShift) * .pi / 180.0),
+                    endPoint: ellipsePoint(
+                        center: center, rx: lowerGradRx, ry: lowerGradRy, angle: (72.0 + rightShift) * .pi / 180.0)
+                )
+            )
+        }
 
-        ctx.fill(upperRightAquaBlock, with: .color(aquaToPurple.opacity(0.92 * opacity)))
-        ctx.fill(upperLeftAquaAccent, with: .color(aquaToPurple.opacity(0.42 * opacity)))
+        if let rightOuterGreen {
+            ctx.fill(rightOuterGreen, with: .color(limeGreen.opacity(0.86 * opacity)))
+        }
+        if let rightOuterYellow {
+            ctx.fill(rightOuterYellow, with: .color(lemonYellow.opacity(0.92 * opacity)))
+        }
+        if let leftOuterGreen {
+            ctx.fill(leftOuterGreen, with: .color(limeGreen.opacity(0.86 * opacity)))
+        }
+        if let leftOuterYellow {
+            ctx.fill(leftOuterYellow, with: .color(lemonYellow.opacity(0.92 * opacity)))
+        }
 
+        if let upperRightAquaBlock {
+            ctx.fill(upperRightAquaBlock, with: .color(aquaToPurple.opacity(0.92 * opacity)))
+        }
+        if let upperLeftAquaAccent {
+            ctx.fill(upperLeftAquaAccent, with: .color(aquaToPurple.opacity(0.42 * opacity)))
+        }
+
+        var dividerAngles: [Double] = [-132.0, -48.0]
+        let rightMidDeg = 28.0 + rightShift
+        if rightMidDeg >= -48.0 && rightMidDeg <= 72.0 {
+            dividerAngles.append(rightMidDeg)
+        }
+        let leftMidDeg = 152.0 + leftShift
+        if leftMidDeg >= 108.0 && leftMidDeg <= 228.0 {
+            dividerAngles.append(leftMidDeg)
+        }
         var dividerLines = Path()
-        for deg in [-132.0, -48.0, 28.0, 152.0] {
+        for deg in dividerAngles {
             let rad = deg * .pi / 180.0
             dividerLines.move(to: ellipsePoint(center: center, rx: innerRx * 0.95, ry: innerRy * 0.95, angle: rad))
             dividerLines.addLine(to: ellipsePoint(center: center, rx: outerRx * 1.48, ry: outerRy * 1.48, angle: rad))
         }
         ctx.stroke(dividerLines, with: .color(lemonYellow.opacity(0.75 * opacity)), lineWidth: 1.4 * uiScale)
+
+        let detailOpacity = opacity * easeOutCubic(clamp((slide - 0.42) / 0.35))
+        guard detailOpacity > 0.005 else { return }
 
         let hy = center.y + innerRy * 0.10
         var horizonLine = Path()
@@ -882,7 +1075,7 @@ struct TransAmConsoleView: View {
         horizonLine.addLine(to: CGPoint(x: center.x - innerRx * 0.96, y: hy))
         horizonLine.move(to: CGPoint(x: center.x + innerRx * 0.96, y: hy))
         horizonLine.addLine(to: CGPoint(x: center.x + outerRx * 1.45, y: hy))
-        ctx.stroke(horizonLine, with: .color(darkGreenLine.opacity(0.88 * opacity)), lineWidth: 1.6 * uiScale)
+        ctx.stroke(horizonLine, with: .color(darkGreenLine.opacity(0.88 * detailOpacity)), lineWidth: 1.6 * uiScale)
 
         var yellowTicks = Path()
         for dir in [-1.0, 1.0] as [CGFloat] {
@@ -894,11 +1087,11 @@ struct TransAmConsoleView: View {
                 CGRect(
                     x: innerTx - 4.0 * uiScale, y: center.y - 2.2 * uiScale, width: 8 * uiScale, height: 4.4 * uiScale))
         }
-        ctx.fill(yellowTicks, with: .color(lemonYellow.opacity(0.92 * opacity)))
+        ctx.fill(yellowTicks, with: .color(lemonYellow.opacity(0.92 * detailOpacity)))
 
         let micro99 = Text("99")
             .font(.system(size: 8.5 * uiScale, weight: .bold, design: .monospaced))
-            .foregroundColor(darkGreenLine.opacity(0.85 * opacity))
+            .foregroundColor(darkGreenLine.opacity(0.85 * detailOpacity))
         ctx.draw(micro99, at: CGPoint(x: center.x + outerRx * 0.92, y: hy - 6.5 * uiScale), anchor: .center)
     }
 
@@ -1687,7 +1880,11 @@ struct TransAmConsoleView: View {
             )
         }
     }
+}
 
+// MARK: - Geometry & Easing Helpers
+
+extension TransAmConsoleView {
     private func drawLeftTechAccents(
         ctx: GraphicsContext,
         size: CGSize,
@@ -1698,8 +1895,6 @@ struct TransAmConsoleView: View {
     ) {
         // 原作に合わせ左端の余計な装飾は置かず、左右2連台形と外周シアン/パープル弧でバランスを取る
     }
-
-    // MARK: - Geometry & Easing Helpers
 
     private func ellipsePoint(center: CGPoint, rx: CGFloat, ry: CGFloat, angle: Double) -> CGPoint {
         CGPoint(
@@ -1761,6 +1956,10 @@ struct TransAmConsoleView: View {
         1.0 - pow(1.0 - x, 3)
     }
 
+    private func easeInOutCubic(_ x: Double) -> Double {
+        x < 0.5 ? 4.0 * x * x * x : 1.0 - pow(-2.0 * x + 2.0, 3) / 2.0
+    }
+
     private func easeOutQuart(_ x: Double) -> Double {
         1.0 - pow(1.0 - x, 4)
     }
@@ -1775,386 +1974,5 @@ struct TransAmConsoleView: View {
             green: a.1 + (b.1 - a.1) * p,
             blue: a.2 + (b.2 - a.2) * p
         )
-    }
-}
-
-/// ガンダム00 コックピット表示準拠の均等線幅ジオメトリックサンセリフ「TRANS-AM」ベクターロゴ
-private struct TransAmLogoText: View {
-    let charWidth: CGFloat
-    let charHeight: CGFloat
-    let spacing: CGFloat
-    let coreColor: Color
-    let highlightColor: Color
-    let glowColor: Color
-    let glowRadius: CGFloat
-    let rimWidth: CGFloat
-
-    private let characters: [Character] = Array("TRANS-AM")
-
-    private var strokeWidth: CGFloat {
-        max(1.2, charHeight * 0.142)
-    }
-
-    private var totalWidth: CGFloat {
-        var sum: CGFloat = 0
-        for (idx, ch) in characters.enumerated() {
-            sum += widthFactor(for: ch) * charWidth
-            if idx + 1 < characters.count {
-                sum += spacing
-            }
-        }
-        return max(1, sum)
-    }
-
-    var body: some View {
-        let sw = strokeWidth
-        let pad = glowRadius * 1.5 + sw + rimWidth + 2
-        let w = totalWidth
-        let h = charHeight
-
-        Canvas { ctx, _ in
-            var fullPath = Path()
-            var cursorX = pad
-            let originY = pad
-
-            for (idx, ch) in characters.enumerated() {
-                let cw = widthFactor(for: ch) * charWidth
-                addStrokedGlyph(
-                    ch,
-                    in: CGRect(x: cursorX, y: originY, width: cw, height: h),
-                    strokeWidth: sw,
-                    to: &fullPath
-                )
-                cursorX += cw
-                if idx + 1 < characters.count {
-                    cursorX += spacing
-                }
-            }
-
-            let clipRect = Path(CGRect(x: 0, y: originY, width: w + pad * 2, height: h))
-            let strokeStyle = StrokeStyle(lineWidth: sw, lineCap: .butt, lineJoin: .miter, miterLimit: 2.2)
-            let glowStyle = StrokeStyle(lineWidth: sw * 1.35, lineCap: .butt, lineJoin: .miter, miterLimit: 2.2)
-
-            // 1. 控えめなマゼンタグロー
-            ctx.drawLayer { layerCtx in
-                layerCtx.addFilter(.blur(radius: glowRadius))
-                layerCtx.drawLayer { clipped in
-                    clipped.clip(to: clipRect)
-                    clipped.stroke(fullPath, with: .color(glowColor.opacity(0.72)), style: glowStyle)
-                }
-            }
-
-            // 2. 白抜きなしの落ち着いた均等線幅マゼンタピンク本体
-            ctx.drawLayer { clipped in
-                clipped.clip(to: clipRect)
-                clipped.stroke(
-                    fullPath,
-                    with: .linearGradient(
-                        Gradient(colors: [coreColor, glowColor]),
-                        startPoint: CGPoint(x: pad, y: originY),
-                        endPoint: CGPoint(x: pad, y: originY + h)
-                    ),
-                    style: strokeStyle
-                )
-            }
-
-            // 3. リム幅が指定された場合のみハイライト芯線を描画
-            if rimWidth > 0.01 {
-                ctx.drawLayer { clipped in
-                    clipped.clip(to: clipRect)
-                    clipped.stroke(
-                        fullPath,
-                        with: .color(highlightColor.opacity(0.35)),
-                        style: StrokeStyle(lineWidth: rimWidth, lineCap: .butt, lineJoin: .miter, miterLimit: 2.2)
-                    )
-                }
-            }
-        }
-        .frame(width: w + pad * 2, height: h + pad * 2)
-        .padding(-pad)
-    }
-
-    private func widthFactor(for ch: Character) -> CGFloat {
-        switch ch {
-        case "T": return 0.92
-        case "R": return 0.96
-        case "A": return 1.02
-        case "N": return 0.98
-        case "S": return 0.92
-        case "-": return 0.62
-        case "M": return 1.16
-        default: return 1.0
-        }
-    }
-
-    private func addStrokedGlyph(_ ch: Character, in rect: CGRect, strokeWidth sw: CGFloat, to path: inout Path) {
-        let hx = (sw * 0.5) / max(1, rect.width)
-        let hy = (sw * 0.5) / max(1, rect.height)
-
-        func p(_ nx: CGFloat, _ ny: CGFloat) -> CGPoint {
-            CGPoint(x: rect.minX + rect.width * nx, y: rect.minY + rect.height * ny)
-        }
-
-        switch ch {
-        case "T":
-            // 均等線幅のシャープな水平バー＋中央縦柱
-            path.move(to: p(0.00, hy))
-            path.addLine(to: p(1.00, hy))
-            path.move(to: p(0.50, hy))
-            path.addLine(to: p(0.50, 1.00))
-
-        case "R":
-            // 均等線幅の縦柱＋滑らかな上部ボウル＋右斜め下へ伸びる直線脚
-            path.move(to: p(hx, 1.00))
-            path.addLine(to: p(hx, hy))
-            path.addLine(to: p(0.56, hy))
-            path.addCurve(to: p(1.00 - hx, 0.30), control1: p(0.82, hy), control2: p(1.00 - hx, 0.14))
-            path.addCurve(to: p(0.56, 0.53), control1: p(1.00 - hx, 0.45), control2: p(0.82, 0.53))
-            path.addLine(to: p(hx, 0.53))
-
-            path.move(to: p(0.55, 0.53))
-            path.addLine(to: p(0.95, 1.06))
-
-        case "A":
-            // 鋭角な三角シルエットの均等線幅 A（フラット頂点＆直線脚＋横バー）
-            path.move(to: p(0.04, 1.06))
-            path.addLine(to: p(0.44, hy))
-            path.addLine(to: p(0.56, hy))
-            path.addLine(to: p(0.96, 1.06))
-
-            path.move(to: p(0.19, 0.69))
-            path.addLine(to: p(0.81, 0.69))
-
-        case "N":
-            // シャープな左右縦柱＋対角ストローク
-            path.move(to: p(hx, 1.00))
-            path.addLine(to: p(hx, hy))
-            path.addLine(to: p(hx + 0.06, hy))
-            path.addLine(to: p(1.00 - hx - 0.06, 1.00 - hy))
-            path.addLine(to: p(1.00 - hx, 1.00 - hy))
-            path.addLine(to: p(1.00 - hx, 0.00))
-
-        case "S":
-            // 滑らかな流線曲線のジオメトリックサンセリフ S
-            path.move(to: p(0.90, 0.21))
-            path.addCurve(to: p(0.50, hy), control1: p(0.86, 0.09), control2: p(0.71, hy))
-            path.addCurve(to: p(hx + 0.02, 0.27), control1: p(0.24, hy), control2: p(hx + 0.02, 0.13))
-            path.addCurve(to: p(0.52, 0.49), control1: p(hx + 0.02, 0.41), control2: p(0.22, 0.45))
-            path.addCurve(to: p(1.00 - hx - 0.01, 0.74), control1: p(0.82, 0.53), control2: p(1.00 - hx - 0.01, 0.59))
-            path.addCurve(to: p(0.49, 1.00 - hy), control1: p(1.00 - hx - 0.01, 0.90), control2: p(0.78, 1.00 - hy))
-            path.addCurve(to: p(0.08, 0.79), control1: p(0.24, 1.00 - hy), control2: p(0.11, 0.91))
-
-        case "-":
-            path.move(to: p(0.10, 0.54))
-            path.addLine(to: p(0.90, 0.54))
-
-        case "M":
-            // 均等線幅の左右縦柱＋底付近までシャープに落ちる中央 V
-            path.move(to: p(hx, 1.00))
-            path.addLine(to: p(hx, hy))
-            path.addLine(to: p(hx + 0.08, hy))
-            path.addLine(to: p(0.47, 0.87))
-            path.addLine(to: p(0.53, 0.87))
-            path.addLine(to: p(1.00 - hx - 0.08, hy))
-            path.addLine(to: p(1.00 - hx, hy))
-            path.addLine(to: p(1.00 - hx, 1.00))
-
-        default:
-            break
-        }
-    }
-}
-
-/// ガンダム00 コックピット表示準拠の角張ったシャープなベクター文字描画ビュー（00〜99 用）
-private struct MechaVectorText: View {
-    let text: String
-    let charWidth: CGFloat
-    let charHeight: CGFloat
-    let spacing: CGFloat
-    let strokeWidth: CGFloat
-    let coreColor: Color
-    let highlightColor: Color
-    let glowColor: Color
-    let glowRadius: CGFloat
-
-    private var characters: [Character] { Array(text) }
-
-    private var totalWidth: CGFloat {
-        var sum: CGFloat = 0
-        for (idx, ch) in characters.enumerated() {
-            sum += widthFactor(for: ch) * charWidth
-            if idx + 1 < characters.count {
-                sum += spacing
-            }
-        }
-        return max(1, sum)
-    }
-
-    var body: some View {
-        let pad = glowRadius * 1.4 + strokeWidth
-        let w = totalWidth
-        let h = charHeight
-
-        Canvas { ctx, _ in
-            var fullPath = Path()
-            var cursorX = pad
-            let originY = pad
-
-            for (idx, ch) in characters.enumerated() {
-                let cw = widthFactor(for: ch) * charWidth
-                addGlyph(ch, in: CGRect(x: cursorX, y: originY, width: cw, height: h), to: &fullPath)
-                cursorX += cw
-                if idx + 1 < characters.count {
-                    cursorX += spacing
-                }
-            }
-
-            let style = StrokeStyle(lineWidth: strokeWidth, lineCap: .butt, lineJoin: .miter, miterLimit: 2.4)
-
-            // 1. 控えめなマゼンタグロー
-            ctx.drawLayer { layerCtx in
-                layerCtx.addFilter(.blur(radius: glowRadius))
-                layerCtx.stroke(
-                    fullPath, with: .color(glowColor.opacity(0.72)),
-                    style: StrokeStyle(
-                        lineWidth: strokeWidth * 1.5,
-                        lineCap: .butt,
-                        lineJoin: .miter,
-                        miterLimit: 2.4
-                    ))
-            }
-
-            // 2. 白抜きなしの落ち着いたピンクマゼンタストローク
-            ctx.stroke(
-                fullPath,
-                with: .linearGradient(
-                    Gradient(colors: [coreColor, glowColor]),
-                    startPoint: CGPoint(x: pad, y: originY),
-                    endPoint: CGPoint(x: pad, y: originY + h)
-                ),
-                style: style
-            )
-        }
-        .frame(width: w + pad * 2, height: h + pad * 2)
-        .padding(-pad)
-    }
-
-    private func widthFactor(for ch: Character) -> CGFloat {
-        switch ch {
-        case "-": return 0.62
-        case "1": return 0.65
-        case "M": return 1.12
-        default: return 1.0
-        }
-    }
-
-    private func addGlyph(_ ch: Character, in rect: CGRect, to path: inout Path) {
-        func p(_ nx: CGFloat, _ ny: CGFloat) -> CGPoint {
-            CGPoint(x: rect.minX + rect.width * nx, y: rect.minY + rect.height * ny)
-        }
-
-        func seg(_ pts: [(CGFloat, CGFloat)]) {
-            guard let first = pts.first else { return }
-            path.move(to: p(first.0, first.1))
-            for pt in pts.dropFirst() {
-                path.addLine(to: p(pt.0, pt.1))
-            }
-        }
-
-        switch ch {
-        case "T":
-            seg([(0.0, 0.04), (1.0, 0.04)])
-            seg([(0.50, 0.04), (0.50, 1.0)])
-
-        case "R":
-            seg([(0.06, 1.0), (0.06, 0.04), (0.78, 0.04), (0.94, 0.18), (0.94, 0.40), (0.78, 0.54), (0.06, 0.54)])
-            seg([(0.58, 0.54), (0.94, 1.0)])
-
-        case "A":
-            seg([(0.04, 1.0), (0.38, 0.04), (0.62, 0.04), (0.96, 1.0)])
-            seg([(0.19, 0.66), (0.81, 0.66)])
-
-        case "N":
-            seg([(0.06, 1.0), (0.06, 0.04), (0.14, 0.04), (0.86, 0.96), (0.94, 0.96), (0.94, 0.0)])
-
-        case "S":
-            seg([
-                (0.94, 0.16), (0.80, 0.04), (0.18, 0.04), (0.06, 0.16),
-                (0.06, 0.37), (0.18, 0.49), (0.82, 0.49), (0.94, 0.61),
-                (0.94, 0.85), (0.80, 0.97), (0.18, 0.97), (0.06, 0.85),
-            ])
-
-        case "-":
-            seg([(0.08, 0.52), (0.92, 0.52)])
-
-        case "M":
-            seg([(0.05, 1.0), (0.05, 0.04), (0.13, 0.04), (0.50, 0.72), (0.87, 0.04), (0.95, 0.04), (0.95, 1.0)])
-
-        case "0":
-            seg([
-                (0.18, 0.04), (0.82, 0.04), (0.94, 0.16), (0.94, 0.85),
-                (0.82, 0.97), (0.18, 0.97), (0.06, 0.85), (0.06, 0.16), (0.18, 0.04),
-            ])
-
-        case "1":
-            seg([(0.24, 0.16), (0.56, 0.04), (0.56, 0.98)])
-            seg([(0.18, 0.97), (0.90, 0.97)])
-
-        case "2":
-            seg([
-                (0.06, 0.18), (0.18, 0.04), (0.82, 0.04), (0.94, 0.16),
-                (0.94, 0.40), (0.82, 0.50), (0.18, 0.50), (0.06, 0.62),
-                (0.06, 0.97), (0.96, 0.97),
-            ])
-
-        case "3":
-            seg([
-                (0.08, 0.04), (0.82, 0.04), (0.94, 0.16), (0.94, 0.38),
-                (0.82, 0.49), (0.28, 0.49),
-            ])
-            seg([
-                (0.82, 0.49), (0.94, 0.61), (0.94, 0.85), (0.82, 0.97), (0.08, 0.97),
-            ])
-
-        case "4":
-            seg([(0.10, 0.04), (0.10, 0.54), (0.94, 0.54)])
-            seg([(0.78, 0.04), (0.78, 1.0)])
-
-        case "5":
-            seg([
-                (0.94, 0.04), (0.08, 0.04), (0.08, 0.48), (0.82, 0.48),
-                (0.94, 0.60), (0.94, 0.85), (0.82, 0.97), (0.08, 0.97),
-            ])
-
-        case "6":
-            seg([
-                (0.92, 0.04), (0.18, 0.04), (0.06, 0.16), (0.06, 0.85),
-                (0.18, 0.97), (0.82, 0.97), (0.94, 0.85), (0.94, 0.60),
-                (0.82, 0.49), (0.06, 0.49),
-            ])
-
-        case "7":
-            seg([(0.06, 0.04), (0.94, 0.04), (0.46, 1.0)])
-
-        case "8":
-            seg([
-                (0.18, 0.04), (0.82, 0.04), (0.94, 0.16), (0.94, 0.38),
-                (0.82, 0.49), (0.18, 0.49), (0.06, 0.38), (0.06, 0.16), (0.18, 0.04),
-            ])
-            seg([
-                (0.18, 0.49), (0.06, 0.61), (0.06, 0.85), (0.18, 0.97),
-                (0.82, 0.97), (0.94, 0.85), (0.94, 0.61), (0.82, 0.49),
-            ])
-
-        case "9":
-            seg([
-                (0.94, 0.49), (0.18, 0.49), (0.06, 0.38), (0.06, 0.16),
-                (0.18, 0.04), (0.82, 0.04), (0.94, 0.16), (0.94, 0.85),
-                (0.82, 0.97), (0.12, 0.97),
-            ])
-
-        default:
-            break
-        }
     }
 }
