@@ -1,0 +1,140 @@
+name: Release Veda
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "リリースタグ名（例: v1.0.0）"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build & Publish Universal DMG
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Resolve version and tag
+        id: meta
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          if [[ "${GITHUB_EVENT_NAME}" == "workflow_dispatch" ]]; then
+            TAG="${INPUT_TAG}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          if [[ "${TAG}" != v* ]]; then
+            TAG="v${TAG}"
+          fi
+          VERSION="${TAG#v}"
+          echo "tag=${TAG}" >> "${GITHUB_OUTPUT}"
+          echo "version=${VERSION}" >> "${GITHUB_OUTPUT}"
+          echo "Tag: ${TAG}, Version: ${VERSION}"
+
+      - name: Run tests
+        run: ./scripts/test.sh
+
+      - name: Build Universal Binary DMG (arm64 + x86_64)
+        env:
+          VEDA_VERSION: ${{ steps.meta.outputs.version }}
+          VEDA_BUILD_NUMBER: ${{ github.run_number }}
+        run: |
+          ./scripts/build-dmg.sh --release --universal --skip-finder-layout
+          lipo -info dist/Veda.app/Contents/MacOS/Veda
+
+      - name: Generate SHA-256 checksum and Homebrew Cask
+        id: checksum
+        run: |
+          SHA256="$(shasum -a 256 dist/Veda.dmg | awk '{print $1}')"
+          echo "${SHA256}  Veda.dmg" > dist/Veda.dmg.sha256
+          echo "sha256=${SHA256}" >> "${GITHUB_OUTPUT}"
+          ./scripts/render-cask.sh "${{ steps.meta.outputs.version }}" "${SHA256}" dist/veda.rb
+          cat dist/Veda.dmg.sha256
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.meta.outputs.tag }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          SHA256: ${{ steps.checksum.outputs.sha256 }}
+        run: |
+          cat > /tmp/release-notes.md << EOF
+          ## Veda ${TAG}
+
+          Apple Silicon (M1 以降) / Intel Mac 両対応の Universal Binary です。
+
+          ### インストール方法
+          1. 下の **Veda.dmg** をダウンロードして開きます。
+          2. \`Veda.app\` を \`Applications\` フォルダへドラッグ＆ドロップします。
+          3. **初回起動時の注意（アドホック署名）**:
+             macOS の Gatekeeper により「壊れているため開けません」または「開発元を確認できないため開けません」と表示される場合は、ターミナルで以下を実行してから起動してください。
+             \`\`\`bash
+             xattr -cr /Applications/Veda.app
+             \`\`\`
+
+          ### SHA-256
+          \`\`\`
+          ${SHA256}  Veda.dmg
+          \`\`\`
+          EOF
+
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" dist/Veda.dmg dist/Veda.dmg.sha256 dist/veda.rb --clobber
+            gh release edit "${TAG}" --title "Veda ${TAG}" --notes-file /tmp/release-notes.md
+          else
+            gh release create "${TAG}" \
+              dist/Veda.dmg \
+              dist/Veda.dmg.sha256 \
+              dist/veda.rb \
+              --title "Veda ${TAG}" \
+              --notes-file /tmp/release-notes.md
+          fi
+
+      - name: Update Casks/veda.rb on default branch
+        continue-on-error: true
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+          SHA256: ${{ steps.checksum.outputs.sha256 }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git fetch origin "${DEFAULT_BRANCH}"
+          git checkout -B "${DEFAULT_BRANCH}" "origin/${DEFAULT_BRANCH}"
+          ./scripts/render-cask.sh "${VERSION}" "${SHA256}" Casks/veda.rb
+          if ! git diff --quiet Casks/veda.rb; then
+            git add Casks/veda.rb
+            git commit -m "chore: update Homebrew Cask to v${VERSION}"
+            git push origin "${DEFAULT_BRANCH}"
+          fi
+
+      - name: Update external Homebrew Tap repository (optional)
+        if: ${{ secrets.HOMEBREW_TAP_TOKEN != '' }}
+        env:
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          TAP_REPO: ${{ vars.HOMEBREW_TAP_REPO || 'sho-hata/homebrew-tap' }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          SHA256: ${{ steps.checksum.outputs.sha256 }}
+        run: |
+          git clone "https://x-access-token:${HOMEBREW_TAP_TOKEN}@github.com/${TAP_REPO}.git" /tmp/homebrew-tap
+          ./scripts/render-cask.sh "${VERSION}" "${SHA256}" /tmp/homebrew-tap/Casks/veda.rb
+          cd /tmp/homebrew-tap
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if ! git diff --quiet Casks/veda.rb || [[ -n "$(git status --porcelain Casks/veda.rb)" ]]; then
+            git add Casks/veda.rb
+            git commit -m "Update veda to v${VERSION}"
+            git push
+          fi

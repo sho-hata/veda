@@ -11,6 +11,7 @@ BG_DIR="${ASSETS_DIR}/dmg-bg"
 ICON_PATH="${ASSETS_DIR}/${APP_NAME}.icns"
 
 SKIP_APP_BUILD="false"
+SKIP_FINDER_LAYOUT="${VEDA_SKIP_FINDER_LAYOUT:-false}"
 APP_BUILD_ARGS=()
 
 while [[ $# -gt 0 ]]; do
@@ -19,7 +20,11 @@ while [[ $# -gt 0 ]]; do
             SKIP_APP_BUILD="true"
             shift
             ;;
-        --debug|--release)
+        --skip-finder-layout)
+            SKIP_FINDER_LAYOUT="true"
+            shift
+            ;;
+        --debug|--release|--universal)
             APP_BUILD_ARGS+=("$1")
             shift
             ;;
@@ -29,7 +34,7 @@ while [[ $# -gt 0 ]]; do
             ;;
         *)
             echo "Unknown option: $1" >&2
-            echo "Usage: $0 [--release|--debug] [--sign <identity>] [--skip-app-build]" >&2
+            echo "Usage: $0 [--release|--debug] [--universal] [--sign <identity>] [--skip-app-build] [--skip-finder-layout]" >&2
             exit 1
             ;;
     esac
@@ -40,7 +45,7 @@ export SWIFT_MODULECACHE_PATH="${SWIFT_MODULECACHE_PATH:-/tmp/veda-swift-module-
 mkdir -p "${CLANG_MODULE_CACHE_PATH}" "${SWIFT_MODULECACHE_PATH}" "${BG_DIR}"
 
 if [[ "${SKIP_APP_BUILD}" != "true" ]]; then
-    "${ROOT_DIR}/scripts/build-app.sh" "${APP_BUILD_ARGS[@]}"
+    "${ROOT_DIR}/scripts/build-app.sh" ${APP_BUILD_ARGS[@]+"${APP_BUILD_ARGS[@]}"}
 fi
 
 if [[ ! -d "${APP_BUNDLE}" ]]; then
@@ -108,9 +113,12 @@ if [[ -f "${MOUNT_POINT}/.VolumeIcon.icns" ]] && command -v SetFile >/dev/null 2
     SetFile -a C "${MOUNT_POINT}" || true
 fi
 
-# Finder ウィンドウの美しいドラッグ＆ドロップレイアウトを適用（応答がない環境でも最大 15 秒でフォールバック）
-APPLESCRIPT_FILE="${WORK_DIR}/configure-finder.applescript"
-cat > "${APPLESCRIPT_FILE}" << EOF
+if [[ "${SKIP_FINDER_LAYOUT}" == "true" ]]; then
+    echo "Skipping Finder window layout customization."
+else
+    # Finder ウィンドウの美しいドラッグ＆ドロップレイアウトを適用（応答がない環境でも最大 15 秒でフォールバック）
+    APPLESCRIPT_FILE="${WORK_DIR}/configure-finder.applescript"
+    cat > "${APPLESCRIPT_FILE}" << EOF
 with timeout of 12 seconds
     tell application "Finder"
         tell disk "${MOUNT_NAME}"
@@ -137,13 +145,14 @@ with timeout of 12 seconds
 end timeout
 EOF
 
-set +e
-perl -e 'alarm 15; exec @ARGV' osascript "${APPLESCRIPT_FILE}"
-OSASCRIPT_STATUS=$?
-set -e
+    set +e
+    perl -e 'alarm 15; exec @ARGV' osascript "${APPLESCRIPT_FILE}"
+    OSASCRIPT_STATUS=$?
+    set -e
 
-if [[ "${OSASCRIPT_STATUS}" -ne 0 ]]; then
-    echo "Warning: Could not apply Finder window layout via AppleScript (status ${OSASCRIPT_STATUS}). Continuing with standard DMG packaging." >&2
+    if [[ "${OSASCRIPT_STATUS}" -ne 0 ]]; then
+        echo "Warning: Could not apply Finder window layout via AppleScript (status ${OSASCRIPT_STATUS}). Continuing with standard DMG packaging." >&2
+    fi
 fi
 
 sync
