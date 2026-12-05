@@ -2,7 +2,7 @@ import AppKit
 import CoreGraphics
 import Foundation
 import Observation
-import ScreenCaptureKit
+@preconcurrency import ScreenCaptureKit
 
 @MainActor
 @Observable

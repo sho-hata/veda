@@ -1,7 +1,7 @@
 import AppKit
 import CoreGraphics
 import QuartzCore
-import ScreenCaptureKit
+@preconcurrency import ScreenCaptureKit
 
 /// 他アプリのウィンドウ移動を監視し、ScreenCaptureKit（権限未許可時はシルエットフォールバック）で
 /// トランザム残像を OverlayManager へ供給するトラッカー。
