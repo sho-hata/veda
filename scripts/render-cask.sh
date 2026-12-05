@@ -33,16 +33,21 @@ ${SHA_LINE}
 
   app "Veda.app"
 
+  # アドホック署名のため、Gatekeeper に起動を止められないよう隔離属性を外す
+  postflight do
+    system_command "/usr/bin/xattr",
+                   args: ["-dr", "com.apple.quarantine", "#{appdir}/Veda.app"]
+  end
+
   zap trash: [
     "~/Library/Preferences/com.sho-hata.veda.plist",
   ]
 
   caveats <<~EOS
     Veda はアドホック署名で配布されています。
-    初回起動時に macOS の警告（「壊れているため開けません」等）が表示された場合は、以下を実行してください:
-      xattr -cr /Applications/Veda.app
+    インストール時に隔離属性を外しているため、通常はそのまま起動できます。
 
-    また、他アプリのウィンドウにも実画面のトランザム残像を適用するには、
+    他アプリのウィンドウにも実画面のトランザム残像を適用するには、
     起動後のセットアップ画面（⌘,）から「画面収録」を許可してください。
   EOS
 end

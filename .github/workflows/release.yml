@@ -83,6 +83,8 @@ jobs:
              \`\`\`bash
              xattr -cr /Applications/Veda.app
              \`\`\`
+             「開発元を確認できない」旨の警告であれば、**システム設定 → プライバシーとセキュリティ** の下部に表示される「このまま開く」からも起動できます。
+             Homebrew（\`brew install --cask sho-hata/tap/veda\`）でインストールした場合、この操作は不要です。
 
           ### SHA-256
           \`\`\`
