@@ -102,32 +102,17 @@ jobs:
               --notes-file /tmp/release-notes.md
           fi
 
-      - name: Update Casks/veda.rb on default branch
-        continue-on-error: true
-        env:
-          VERSION: ${{ steps.meta.outputs.version }}
-          SHA256: ${{ steps.checksum.outputs.sha256 }}
-          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
-        run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git fetch origin "${DEFAULT_BRANCH}"
-          git checkout -B "${DEFAULT_BRANCH}" "origin/${DEFAULT_BRANCH}"
-          ./scripts/render-cask.sh "${VERSION}" "${SHA256}" Casks/veda.rb
-          if ! git diff --quiet Casks/veda.rb; then
-            git add Casks/veda.rb
-            git commit -m "chore: update Homebrew Cask to v${VERSION}"
-            git push origin "${DEFAULT_BRANCH}"
-          fi
-
-      - name: Update external Homebrew Tap repository (optional)
-        if: ${{ secrets.HOMEBREW_TAP_TOKEN != '' }}
+      - name: Update Homebrew Tap (sho-hata/homebrew-tap)
         env:
           HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
           TAP_REPO: ${{ vars.HOMEBREW_TAP_REPO || 'sho-hata/homebrew-tap' }}
           VERSION: ${{ steps.meta.outputs.version }}
           SHA256: ${{ steps.checksum.outputs.sha256 }}
         run: |
+          if [[ -z "${HOMEBREW_TAP_TOKEN}" ]]; then
+            echo "::warning::HOMEBREW_TAP_TOKEN secret is not set; skipping ${TAP_REPO} update."
+            exit 0
+          fi
           git clone "https://x-access-token:${HOMEBREW_TAP_TOKEN}@github.com/${TAP_REPO}.git" /tmp/homebrew-tap
           ./scripts/render-cask.sh "${VERSION}" "${SHA256}" /tmp/homebrew-tap/Casks/veda.rb
           cd /tmp/homebrew-tap

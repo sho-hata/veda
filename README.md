@@ -65,8 +65,7 @@
 ### 方法 2: Homebrew でインストール
 
 ```bash
-brew tap sho-hata/veda https://github.com/sho-hata/veda.git
-brew install --cask sho-hata/veda/veda
+brew install --cask sho-hata/tap/veda
 ```
 
 ### 方法 3: ソースからビルドしてインストール
@@ -119,7 +118,7 @@ make check   # Lint + テストを一括実行
 
 ## リリース手順（メンテナー向け）
 
-`v*` タグを push すると、GitHub Actions（[release.yml](.github/workflows/release.yml)）が自動でテスト実行 → Universal Binary 版 `Veda.dmg` のビルド → GitHub Releases 公開 → `Casks/veda.rb` の SHA-256 更新まで行います。
+`v*` タグを push すると、GitHub Actions（[release.yml](.github/workflows/release.yml)）が自動でテスト実行 → Universal Binary 版 `Veda.dmg` のビルド → GitHub Releases 公開 → [sho-hata/homebrew-tap](https://github.com/sho-hata/homebrew-tap) の `Casks/veda.rb` 自動更新まで行います（自動更新にはリポジトリシークレット `HOMEBREW_TAP_TOKEN` の設定が必要です）。
 
 ```bash
 git tag v1.0.0

@@ -9,7 +9,7 @@ fi
 VERSION="${1#v}"
 SHA256="$2"
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-OUTPUT_PATH="${3:-${ROOT_DIR}/Casks/veda.rb}"
+OUTPUT_PATH="${3:-${ROOT_DIR}/dist/veda.rb}"
 
 if [[ "${SHA256}" == ":no_check" ]]; then
     SHA_LINE="  sha256 :no_check"
