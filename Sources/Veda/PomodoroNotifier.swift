@@ -12,7 +12,11 @@ final class PomodoroNotifier: NSObject, UNUserNotificationCenterDelegate {
     func start() {
         guard let center else { return }
         center.delegate = self
-        center.requestAuthorization(options: [.alert, .sound]) { _, _ in }
+        // 完了ハンドラ版は UserNotifications のバックグラウンドキューで呼ばれ、
+        // MainActor 隔離のクロージャだと Swift 6 の実行時チェックでクラッシュするため async 版を使う
+        Task {
+            _ = try? await center.requestAuthorization(options: [.alert, .sound])
+        }
     }
 
     func post(_ event: TransAmSettings.PomodoroEvent) {
@@ -32,7 +36,9 @@ final class PomodoroNotifier: NSObject, UNUserNotificationCenterDelegate {
             content: content,
             trigger: nil
         )
-        center.add(request) { _ in }
+        Task {
+            try? await center.add(request)
+        }
     }
 
     /// Veda が前面にあるときも通知バナーを表示する
