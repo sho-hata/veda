@@ -76,15 +76,12 @@ jobs:
           Apple Silicon (M1 以降) / Intel Mac 両対応の Universal Binary です。
 
           ### インストール方法
-          1. 下の **Veda.dmg** をダウンロードして開きます。
-          2. \`Veda.app\` を \`Applications\` フォルダへドラッグ＆ドロップします。
-          3. **初回起動時の注意（アドホック署名）**:
-             macOS の Gatekeeper により「壊れているため開けません」または「開発元を確認できないため開けません」と表示される場合は、ターミナルで以下を実行してから起動してください。
-             \`\`\`bash
-             xattr -cr /Applications/Veda.app
-             \`\`\`
-             「開発元を確認できない」旨の警告であれば、**システム設定 → プライバシーとセキュリティ** の下部に表示される「このまま開く」からも起動できます。
-             Homebrew（\`brew install --cask sho-hata/tap/veda\`）でインストールした場合、この操作は不要です。
+          \`\`\`bash
+          brew install --cask sho-hata/tap/veda
+          \`\`\`
+          更新するときは \`brew upgrade --cask sho-hata/tap/veda\` を実行します。
+
+          Homebrew はインストール時に隔離属性を外すので、Gatekeeper の警告は表示されず、そのまま起動できます。
 
           ### SHA-256
           \`\`\`

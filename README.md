@@ -8,7 +8,7 @@
     <img src="https://img.shields.io/badge/platform-macOS%2014%2B-0f172a?style=flat-square&logo=apple" alt="macOS 14+" />
     <img src="https://img.shields.io/badge/arch-Apple%20Silicon%20%7C%20Intel-1e293b?style=flat-square" alt="Apple Silicon | Intel" />
     <img src="https://img.shields.io/badge/Swift-6.0-F05138?style=flat-square&logo=swift&logoColor=white" alt="Swift 6.0" />
-    <a href="https://github.com/sho-hata/veda/releases/latest/download/Veda.dmg"><img src="https://img.shields.io/badge/Download-Veda.dmg-e11d74?style=flat-square&logo=apple&logoColor=white" alt="Veda.dmg をダウンロード" /></a>
+    <a href="#インストール方法"><img src="https://img.shields.io/badge/brew-sho--hata%2Ftap%2Fveda-e11d74?style=flat-square&logo=homebrew&logoColor=white" alt="brew install --cask sho-hata/tap/veda" /></a>
   </p>
 </div>
 
@@ -51,53 +51,29 @@
 
 ## インストール方法
 
-### 方法 1: インストーラー（DMG）をダウンロード（おすすめ）
-
-1. 最新版のインストーラーをダウンロードします：
-   - **[Veda.dmg をダウンロード（最新版）](https://github.com/sho-hata/veda/releases/latest/download/Veda.dmg)**（または [GitHub Releases](https://github.com/sho-hata/veda/releases) から選択）
-2. ダウンロードした `Veda.dmg` を開き、`Veda.app` を `Applications` フォルダへドラッグ＆ドロップします。
-3. 初回起動時に macOS の警告が出た場合は、下の「初回起動時の注意」を実行してください。
-
-### 方法 2: Homebrew でインストール
+[Homebrew](https://brew.sh/) でインストールします。
 
 ```bash
 brew install --cask sho-hata/tap/veda
 ```
 
-### 方法 3: ソースからビルドしてインストール
+更新するときは次のコマンドを実行します。
+
+```bash
+brew upgrade --cask sho-hata/tap/veda
+```
+
+Veda は Apple の公証を通していないアドホック署名版です。Homebrew はインストール時に隔離属性を外すので、Gatekeeper の警告は表示されず、そのまま起動できます。
+
+### ソースからビルドする場合
 
 ```bash
 git clone https://github.com/sho-hata/veda.git
 cd veda
-./scripts/build-dmg.sh        # 現在の Mac 向け DMG を作成（Universal Binary は --universal を追加）
-open dist/Veda.dmg
+./scripts/build-app.sh && open dist/Veda.app
 ```
 
-`.app` のみビルドして起動する場合は `./scripts/build-app.sh && open dist/Veda.app`、開発用にそのまま実行する場合は `swift run` を利用できます。
-
-### 初回起動時の注意（アドホック署名について）
-
-> [!IMPORTANT]
-> 配布用の `Veda.dmg` は Apple の公証を通していないアドホック署名版です。ダウンロードしたアプリを初めて開くと、macOS が次のような警告を表示して起動を止めることがあります。
->
-> - 「"Veda" は開いていません」「Apple は、"Veda" に Mac に損害を与えたり、プライバシーを侵害する可能性のあるマルウェアが含まれていないことを検証できませんでした。」（macOS 15 以降）
->
-> このとき「ゴミ箱に入れる」は押さず、「完了」または「キャンセル」で閉じてから、次のどちらかの方法で起動してください。
->
-> **方法 A: システム設定から許可する**
-> 1. **システム設定 → プライバシーとセキュリティ** を開きます。
-> 2. 下部の「セキュリティ」欄に表示される「"Veda" は開いていません」（または「…ブロックされました」）の横にある **「このまま開く」** を押します。
-> 3. 再度表示される確認ダイアログで「このまま開く」を選び、パスワードまたは Touch ID で認証します。
->
-> macOS 15 以降は、Finder で右クリックして「開く」を選ぶ方法では起動できません。「壊れているため開けません」と表示され、「このまま開く」が出てこない場合は方法 B を使ってください。
->
-> **方法 B: ターミナルで隔離属性を解除する**
-> ```bash
-> xattr -cr /Applications/Veda.app
-> ```
-> 実行後、Veda を通常どおり起動します。
->
-> Homebrew（方法 2）でインストールした場合は、インストール時に隔離属性を外すため、この操作は不要です。ソースからビルドした場合（方法 3）も警告は表示されません。
+開発中にそのまま実行する場合は `swift run` を使えます（通知は `.app` として起動したときだけ動きます）。
 
 ### 画面収録の許可について
 
