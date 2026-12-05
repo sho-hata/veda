@@ -168,12 +168,13 @@ enum AppInstallHelper {
         config.createsNewApplicationInstance = true
         config.activates = true
 
-        NSWorkspace.shared.openApplication(at: destinationURL, configuration: config) { _, error in
-            Task { @MainActor in
-                if error == nil {
-                    NSApp.terminate(nil)
-                }
-            }
+        // 完了ハンドラ版は LaunchServices のキューで呼ばれ、MainActor 隔離のクロージャだと
+        // Swift 6 の実行時チェックでクラッシュするため async 版を使う
+        Task {
+            do {
+                _ = try await NSWorkspace.shared.openApplication(at: destinationURL, configuration: config)
+                NSApp.terminate(nil)
+            } catch {}
         }
     }
 
@@ -254,13 +255,13 @@ enum AppInstallHelper {
         let config = NSWorkspace.OpenConfiguration()
         config.activates = true
 
-        NSWorkspace.shared.open(primaryURL, configuration: config) { _, error in
-            if error != nil, let fallbackURL {
-                Task { @MainActor in
-                    let fallbackConfig = NSWorkspace.OpenConfiguration()
-                    fallbackConfig.activates = true
-                    NSWorkspace.shared.open(fallbackURL, configuration: fallbackConfig) { _, _ in }
-                }
+        // launchInstalledAppAndTerminate と同じ理由で async 版を使う
+        Task {
+            do {
+                _ = try await NSWorkspace.shared.open(primaryURL, configuration: config)
+            } catch {
+                guard let fallbackURL else { return }
+                _ = try? await NSWorkspace.shared.open(fallbackURL, configuration: config)
             }
         }
     }
