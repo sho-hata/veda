@@ -7,6 +7,7 @@ final class VedaAppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidati
     private let settings = TransAmSettings()
     private let snapshotRenderer = SnapshotRenderer()
     private let missionControlMonitor = MissionControlMonitor()
+    private let pomodoroNotifier = PomodoroNotifier()
     private lazy var overlayManager = OverlayManager(
         settings: settings,
         snapshotRenderer: snapshotRenderer,
@@ -43,6 +44,10 @@ final class VedaAppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidati
         settings.onTrackingStateChange = { [weak self] in
             self?.externalWindowTracker.syncRunningState()
         }
+        settings.onPomodoroEvent = { [weak self] event in
+            self?.pomodoroNotifier.post(event)
+        }
+        pomodoroNotifier.start()
 
         let window = createMainWindow()
         self.mainWindow = window

@@ -173,6 +173,46 @@ struct TransAmSettingsTests {
         #expect(settings.pomodoroState == .idle)
     }
 
+    @Test func pomodoroEventsFireOnlyWhenTimersExpire() {
+        let t0 = Date(timeIntervalSince1970: 1_700_000_000)
+
+        // 通常の流れ: 集中満了 → 休憩満了
+        let settings = TransAmSettings()
+        var events: [TransAmSettings.PomodoroEvent] = []
+        settings.onPomodoroEvent = { events.append($0) }
+        settings.activateTransAm(now: t0)
+        settings.finishActivationSequence(now: t0)
+        settings.advancePomodoroIfNeeded(now: t0.addingTimeInterval(25 * 60 - 1))
+        #expect(events.isEmpty)
+        settings.advancePomodoroIfNeeded(now: t0.addingTimeInterval(25 * 60))
+        #expect(events == [.focusEnded])
+        settings.finishDeactivationSequence()
+        settings.advancePomodoroIfNeeded(now: t0.addingTimeInterval(30 * 60))
+        #expect(events == [.focusEnded, .restEnded])
+        settings.advancePomodoroIfNeeded(now: t0.addingTimeInterval(31 * 60))
+        #expect(events == [.focusEnded, .restEnded])
+
+        // スリープ明けで休憩まで満了済み: 休憩終了だけを通知
+        let overdue = TransAmSettings()
+        var overdueEvents: [TransAmSettings.PomodoroEvent] = []
+        overdue.onPomodoroEvent = { overdueEvents.append($0) }
+        overdue.activateTransAm(now: t0)
+        overdue.finishActivationSequence(now: t0)
+        overdue.advancePomodoroIfNeeded(now: t0.addingTimeInterval(35 * 60))
+        #expect(overdueEvents == [.restEnded])
+
+        // 手動のスタンバイ復帰では通知しない
+        let manual = TransAmSettings()
+        var manualEvents: [TransAmSettings.PomodoroEvent] = []
+        manual.onPomodoroEvent = { manualEvents.append($0) }
+        manual.activateTransAm(now: t0)
+        manual.finishActivationSequence(now: t0)
+        manual.deactivateTransAm(now: t0.addingTimeInterval(10))
+        manual.finishDeactivationSequence()
+        manual.advancePomodoroIfNeeded(now: t0.addingTimeInterval(35 * 60))
+        #expect(manualEvents.isEmpty)
+    }
+
     @Test func activatingDuringRestSkipsBreakAndStartsTransAm() {
         let settings = TransAmSettings()
         let t0 = Date(timeIntervalSince1970: 1_700_000_000)

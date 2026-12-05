@@ -18,6 +18,12 @@ final class TransAmSettings {
         case deactivating(startedAt: Date, fromRemaining: TimeInterval)
     }
 
+    /// ポモドーロのタイマーが満了したときに発火するイベント（手動のスタンバイ復帰では発火しない）
+    enum PomodoroEvent: Equatable {
+        case focusEnded
+        case restEnded
+    }
+
     enum ActiveNotchControl: Equatable {
         case pause
         case standby
@@ -213,6 +219,10 @@ final class TransAmSettings {
     @ObservationIgnored
     var onTrackingStateChange: (@MainActor () -> Void)?
 
+    /// 集中・休憩の満了を通知するためのコールバック
+    @ObservationIgnored
+    var onPomodoroEvent: (@MainActor (PomodoroEvent) -> Void)?
+
     var spawnIntervalSeconds: TimeInterval {
         spawnIntervalMs / 1000.0
     }
@@ -310,10 +320,13 @@ final class TransAmSettings {
                 cancelPomodoroSchedule()
                 pomodoroState = .idle
                 phase = .deactivating(startedAt: now, fromRemaining: 0.0)
+                // スリープ等で休憩まで満了済みなら、次の集中を促す通知だけを出す
+                onPomodoroEvent?(.restEnded)
             } else {
                 pomodoroState = .rest(startedAt: focusEndsAt, endsAt: restEndsAt)
                 phase = .deactivating(startedAt: now, fromRemaining: 0.0)
                 schedulePomodoroExpiration(for: restEndsAt, now: now)
+                onPomodoroEvent?(.focusEnded)
             }
 
         case .rest(_, let restEndsAt):
@@ -321,6 +334,7 @@ final class TransAmSettings {
             cancelPomodoroSchedule()
             pomodoroState = .idle
             onVisualChange?()
+            onPomodoroEvent?(.restEnded)
         }
     }
 
