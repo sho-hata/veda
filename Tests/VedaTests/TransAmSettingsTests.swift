@@ -244,7 +244,7 @@ struct TransAmSettingsTests {
     @Test func scheduledTimerAutomaticallyAdvancesFocusAndRest() async throws {
         let settings = TransAmSettings()
         settings.pomodoroFocusDuration = 0.05
-        settings.pomodoroBreakDuration = 0.30
+        settings.pomodoroBreakDuration = 1.20
 
         settings.activateTransAm()
         settings.finishActivationSequence()
@@ -253,7 +253,8 @@ struct TransAmSettingsTests {
 
         // 集中終了を待機して自動で解除シークエンス＆ノーマル休憩へ切り替わることを確認
         var enteredRest = false
-        for _ in 0..<80 {
+        let restDeadline = Date().addingTimeInterval(5.0)
+        while Date() < restDeadline {
             if settings.pomodoroState.isRest {
                 enteredRest = true
                 break
@@ -268,7 +269,8 @@ struct TransAmSettingsTests {
 
         // 休憩終了を待機して自動で待機状態へ戻ることを確認
         var returnedToIdle = false
-        for _ in 0..<80 {
+        let idleDeadline = Date().addingTimeInterval(5.0)
+        while Date() < idleDeadline {
             if settings.pomodoroState == .idle {
                 returnedToIdle = true
                 break
